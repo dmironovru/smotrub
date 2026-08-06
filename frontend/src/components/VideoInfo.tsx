@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import LikeButton from './LikeButton'
+import ViewsTracker from './ViewsTracker'
 
 interface Video {
   id: number
@@ -29,13 +30,20 @@ function formatNumber(num: number): string {
 export default function VideoInfo({ video }: Props) {
   const router = useRouter()
   const [subscribed, setSubscribed] = useState(false)
+  const [currentViews, setCurrentViews] = useState(video.views)
 
   const handleProfileClick = () => {
     router.push(`/profile/${video.user_id}`)
   }
 
+  const handleViewsUpdate = (newViews: number) => {
+    setCurrentViews(newViews)
+  }
+
   return (
     <div className="mt-4">
+      <ViewsTracker videoId={video.id} onViewsUpdate={handleViewsUpdate} />
+      
       <h1 className="text-xl font-bold text-[#1A1A1A]">{video.title}</h1>
       
       <div className="flex items-center justify-between mt-4 pb-4 border-b border-[#E0E0E0]">
@@ -63,7 +71,6 @@ export default function VideoInfo({ video }: Props) {
           </button>
         </div>
 
-        {/* Лайки / Дизлайки / Просмотры */}
         <div className="flex items-center gap-4">
           <LikeButton 
             videoId={video.id}
@@ -77,14 +84,14 @@ export default function VideoInfo({ video }: Props) {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
             </svg>
-            <span className="font-medium">{formatNumber(video.views)} просмотров</span>
+            <span className="font-medium">{formatNumber(currentViews)} просмотров</span>
           </div>
         </div>
       </div>
 
       <div className="mt-4 p-4 bg-[#F5F5F5] rounded-xl border border-[#E0E0E0]">
         <p className="text-sm text-gray-600">
-          <span className="font-semibold text-[#1A1A1A]">{formatNumber(video.views)} просмотров</span>
+          <span className="font-semibold text-[#1A1A1A]">{formatNumber(currentViews)} просмотров</span>
           {' • '}
           <span>Сегодня</span>
         </p>
