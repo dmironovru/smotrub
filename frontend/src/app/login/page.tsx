@@ -31,11 +31,9 @@ export default function LoginPage() {
         throw new Error(data.error || 'Ошибка входа')
       }
 
-      // Сохраняем токен и данные пользователя
       localStorage.setItem('token', data.token)
       localStorage.setItem('user', JSON.stringify({ id: data.id, username: data.username }))
 
-      // Перенаправляем на главную
       router.push('/')
     } catch (err: any) {
       setError(err.message)
@@ -44,10 +42,15 @@ export default function LoginPage() {
     }
   }
 
+  // Тестовые пользователи для разработки
+  const testUsers = [
+    { email: 'test@test.com', password: 'password123', name: 'Тестовый пользователь' },
+    { email: 'demo@smotrub.ru', password: 'demo123', name: 'Демо аккаунт' },
+  ]
+
   return (
     <div className="min-h-screen bg-[#FAFAFA] flex items-center justify-center px-4">
       <div className="w-full max-w-md">
-        {/* Логотип */}
         <div className="text-center mb-8">
           <Link href="/" className="inline-flex items-center gap-2">
             <div className="w-14 h-10 bg-[#FF6B6B] rounded-xl flex items-center justify-center glow-coral">
@@ -59,17 +62,13 @@ export default function LoginPage() {
           </Link>
         </div>
 
-        {/* Форма */}
         <div className="bg-white rounded-2xl shadow-soft border border-[#E0E0E0] p-8">
           <h1 className="text-2xl font-bold text-[#1A1A1A] mb-2">Вход</h1>
-          <p className="text-gray-500 text-sm mb-6">Введите данные для входа в аккаунт</p>
+          <p className="text-gray-500 text-sm mb-6">Введите данные для входа</p>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Email */}
             <div>
-              <label className="block text-sm font-semibold mb-2 text-[#1A1A1A]">
-                Email
-              </label>
+              <label className="block text-sm font-semibold mb-2 text-[#1A1A1A]">Email</label>
               <input
                 type="email"
                 value={formData.email}
@@ -80,11 +79,8 @@ export default function LoginPage() {
               />
             </div>
 
-            {/* Пароль */}
             <div>
-              <label className="block text-sm font-semibold mb-2 text-[#1A1A1A]">
-                Пароль
-              </label>
+              <label className="block text-sm font-semibold mb-2 text-[#1A1A1A]">Пароль</label>
               <input
                 type="password"
                 value={formData.password}
@@ -95,14 +91,12 @@ export default function LoginPage() {
               />
             </div>
 
-            {/* Ошибка */}
             {error && (
               <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-600 text-sm">
                 {error}
               </div>
             )}
 
-            {/* Кнопка */}
             <button
               type="submit"
               disabled={loading}
@@ -112,13 +106,24 @@ export default function LoginPage() {
             </button>
           </form>
 
-          {/* Ссылка на регистрацию */}
-          <p className="text-center text-gray-500 text-sm mt-6">
-            Нет аккаунта?{' '}
-            <Link href="/register" className="text-[#FF6B6B] font-semibold hover:underline">
-              Зарегистрироваться
+          {/* Ссылка на восстановление */}
+          <div className="text-center mt-6">
+            <Link href="/recover" className="text-[#FF6B6B] font-semibold text-sm hover:underline">
+              Забыли пароль?
             </Link>
-          </p>
+          </div>
+
+          {/* Тестовые аккаунты для разработки */}
+          <div className="mt-8 p-4 bg-[#F5F5F5] rounded-xl border border-[#E0E0E0]">
+            <p className="text-xs font-semibold text-gray-600 mb-3">📋 Тестовые аккаунты:</p>
+            {testUsers.map((user, i) => (
+              <div key={i} className="text-xs text-gray-500 mb-2 last:mb-0">
+                <span className="font-medium">{user.name}:</span><br/>
+                Email: <code className="bg-white px-1 rounded">{user.email}</code><br/>
+                Пароль: <code className="bg-white px-1 rounded">{user.password}</code>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

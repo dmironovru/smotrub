@@ -124,6 +124,8 @@ r.GET("/api/users/:id/videos", getUserVideos)
 r.GET("/api/recommendations", getRecommendations)
 r.GET("/api/search", searchVideos)
 r.POST("/api/upload", authMiddleware(), uploadVideo)
+	r.POST("/api/like", authMiddleware(), likeVideo)
+	r.GET("/api/videos/:id/likes", authMiddleware(), getVideoLikes)
 
 log.Println("Server starting on :8080")
 r.Run(":8080")
@@ -725,4 +727,134 @@ v.Tags, _ = fetchTags(v.ID)
 videos = append(videos, v)
 }
 c.JSON(http.StatusOK, videos)
+}
+
+// Like input
+type LikeInput struct {
+	VideoID  int `json:"video_id"`
+	LikeType int `json:"like_type"` // 1 = like, -1 = dislike, 0 = remove
+}
+
+// POST /api/like - поставить/убрать лайк
+func likeVideo(c *gin.Context) {
+	userID := c.GetInt("user_id")
+	
+	var input LikeInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
+		return
+	}
+
+	// Проверяем существует ли видео
+	var exists int
+	err := db.QueryRow("SELECT COUNT(*) FROM videos WHERE id = $1", input.VideoID).Scan(&exists)
+	if err != nil || exists == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Видео не найдено"})
+		return
+	}
+
+	// Проверяем существующий лайк
+	var existingLike int
+	err = db.QueryRow("SELECT like_type FROM video_likes WHERE user_id = $1 AND video_id = $2", userID, input.VideoID).Scan(&existingLike)
+	
+	if err == sql.ErrNoRows {
+		// Лайка нет - создаём если не 0
+		if input.LikeType != 0 {
+			_, err = db.Exec("INSERT INTO video_likes (user_id, video_id, like_type) VALUES ($1, $2, $3)", userID, input.VideoID, input.LikeType)
+			if err != nil {
+				c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка сохранения лайка"})
+				return
+			}
+		}
+	} else if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка базы данных"})
+		return
+	} else {
+		// Лайк есть - обновляем или удаляем
+		if input.LikeType == 0 {
+			_, err = db.Exec("DELETE FROM video_likes WHERE user_id = $1 AND video_id = $2", userID, input.VideoID)
+		} else {
+			_, err = db.Exec("UPDATE video_likes SET like_type = $1 WHERE user_id = $2 AND video_id = $3", input.LikeType, userID, input.VideoID)
+		}
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка обновления лайка"})
+			return
+		}
+	}
+
+	// Обновляем счётчики в videos
+	updateVideoLikes(input.VideoID)
+
+	// Получаем актуальные лайки
+	var likes, dislikes int
+	db.QueryRow("SELECT COALESCE(SUM(CASE WHEN like_type = 1 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN like_type = -1 THEN 1 ELSE 0 END), 0) FROM video_likes WHERE video_id = $1", input.VideoID).Scan(&likes, &dislikes)
+
+	c.JSON(http.StatusOK, gin.H{
+		"likes": likes,
+		"dislikes": dislikes,
+		"user_like": input.LikeType,
+	})
+}
+
+// GET /api/videos/:id/likes - получить статус лайка пользователя
+func getVideoLikes(c *gin.Context) {
+	videoID := c.Param("id")
+	userID := c.GetInt("user_id")
+	
+	var likes, dislikes int
+	var userLike int = 0
+	
+	db.QueryRow("SELECT COALESCE(SUM(CASE WHEN like_type = 1 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN like_type = -1 THEN 1 ELSE 0 END), 0) FROM video_likes WHERE video_id = $1", videoID).Scan(&likes, &dislikes)
+	
+	if userID > 0 {
+		db.QueryRow("SELECT like_type FROM video_likes WHERE user_id = $1 AND video_id = $2", userID, videoID).Scan(&userLike)
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"likes": likes,
+		"dislikes": dislikes,
+		"user_like": userLike,
+	})
+}
+
+func updateVideoLikes(videoID int) {
+	var likes, dislikes int
+	db.QueryRow("SELECT COALESCE(SUM(CASE WHEN like_type = 1 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN like_type = -1 THEN 1 ELSE 0 END), 0) FROM video_likes WHERE video_id = $1", videoID).Scan(&likes, &dislikes)
+	db.Exec("UPDATE videos SET likes = $1, dislikes = $2 WHERE id = $3", likes, dislikes, videoID)
+}
+
+// RecoverInput
+type RecoverInput struct {
+	Email string `json:"email"`
+}
+
+// POST /api/auth/recover - восстановить пароль
+func recoverPassword(c *gin.Context) {
+	var input RecoverInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
+		return
+	}
+
+	// Ищем пользователя
+	var userID int
+	var username string
+	err := db.QueryRow("SELECT id, username FROM users WHERE email = $1", input.Email).Scan(&userID, &username)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Пользователь не найден"})
+		return
+	}
+
+	// Для pet-проекта просто возвращаем дефолтный пароль
+	// В продакшене нужно генерировать новый и отправлять на email
+	defaultPassword := "smotrub123"
+	
+	// Хэшируем и обновляем
+	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte(defaultPassword), bcrypt.DefaultCost)
+	db.Exec("UPDATE users SET password_hash = $1 WHERE id = $2", string(hashedPassword), userID)
+
+	c.JSON(http.StatusOK, gin.H{
+		"password": defaultPassword,
+		"message":  fmt.Sprintf("Пароль для %s восстановлен", username),
+	})
 }

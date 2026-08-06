@@ -2,14 +2,17 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import LikeButton from './LikeButton'
 
 interface Video {
+  id: number
   user_id: number
   username: string
   title: string
   description: string
   views: number
   likes: number
+  dislikes: number
   tags: string[]
 }
 
@@ -25,7 +28,6 @@ function formatNumber(num: number): string {
 
 export default function VideoInfo({ video }: Props) {
   const router = useRouter()
-  const [liked, setLiked] = useState(false)
   const [subscribed, setSubscribed] = useState(false)
 
   const handleProfileClick = () => {
@@ -61,24 +63,21 @@ export default function VideoInfo({ video }: Props) {
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <div className="flex items-center bg-[#F5F5F5] rounded-full overflow-hidden border border-[#E0E0E0]">
-            <button
-              onClick={() => setLiked(!liked)}
-              className={`flex items-center gap-2 px-4 py-2 border-r border-[#E0E0E0] ${
-                liked ? 'text-[#FF6B6B]' : 'text-[#1A1A1A] hover:bg-[#E0E0E0]'
-              }`}
-            >
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-1.91l-.01-.01L23 10z"/>
-              </svg>
-              {formatNumber(video.likes + (liked ? 1 : 0))}
-            </button>
-            <button className="px-4 py-2 text-[#1A1A1A] hover:bg-[#E0E0E0]">
-              <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M15 3H6c-.83 0-1.54.5-1.84 1.22l-3.02 7.05c-.09.23-.14.47-.14.73v1.91l.01.01L1 14c0 1.1.9 2 2 2h6.31l-.95 4.57-.03.32c0 .41.17.79.44 1.06L9.83 23l6.59-6.59c.36-.36.58-.86.58-1.41V5c0-1.1-.9-2-2-2zm4 0v12h4V3h-4z"/>
-              </svg>
-            </button>
+        {/* Лайки / Дизлайки / Просмотры */}
+        <div className="flex items-center gap-4">
+          <LikeButton 
+            videoId={video.id}
+            initialLikes={video.likes}
+            initialDislikes={video.dislikes}
+            initialUserLike={0}
+          />
+          
+          <div className="flex items-center gap-2 text-gray-500 text-sm px-4 py-2 bg-[#F5F5F5] rounded-full">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+            </svg>
+            <span className="font-medium">{formatNumber(video.views)} просмотров</span>
           </div>
         </div>
       </div>

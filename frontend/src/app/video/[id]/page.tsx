@@ -25,29 +25,27 @@ interface Video {
 
 export default function VideoPage() {
   const params = useParams()
+  const videoId = params.id as string
+  
   const [video, setVideo] = useState<Video | null>(null)
+  const [related, setRelated] = useState<Video[]>([])
   const [loading, setLoading] = useState(true)
-  const [relatedVideos, setRelatedVideos] = useState<Video[]>([])
 
   useEffect(() => {
-    const videoId = params.id
-    fetch(`http://localhost:8080/api/videos/${videoId}`)
-      .then(res => res.json())
-      .then(data => {
-        setVideo(data)
-        setLoading(false)
-      })
-      .catch(err => {
-        console.error(err)
-        setLoading(false)
-      })
-
-    fetch('http://localhost:8080/api/videos')
-      .then(res => res.json())
-      .then(data => {
-        setRelatedVideos(data.slice(0, 10))
-      })
-  }, [params.id])
+    Promise.all([
+      fetch(`http://localhost:8080/api/videos/${videoId}`).then(res => res.json()),
+      fetch('http://localhost:8080/api/recommendations').then(res => res.json())
+    ])
+    .then(([videoData, relatedData]) => {
+      setVideo(videoData)
+      setRelated(relatedData.slice(0, 5))
+      setLoading(false)
+    })
+    .catch(err => {
+      console.error(err)
+      setLoading(false)
+    })
+  }, [videoId])
 
   if (loading) {
     return (
@@ -64,8 +62,8 @@ export default function VideoPage() {
     return (
       <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
         <Header />
-        <div className="flex justify-center items-center h-screen">
-          <h1 className="text-2xl text-[#1A1A1A]">Видео не найдено</h1>
+        <div className="flex flex-col items-center justify-center h-screen">
+          <p className="text-gray-500 text-lg">Видео не найдено</p>
         </div>
       </div>
     )
@@ -74,20 +72,23 @@ export default function VideoPage() {
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
       <Header />
-      <main className="pt-16 px-4 max-w-[1800px] mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 py-6">
-          <div className="lg:col-span-2">
-            <VideoPlayer video={video} />
-            <VideoInfo video={video} />
-          </div>
-          <div className="lg:col-span-1">
-            <h2 className="text-xl font-bold mb-4 text-[#1A1A1A]">Рекомендуемые</h2>
-            <div className="space-y-4">
-              {relatedVideos
-                .filter(v => v.id !== video.id)
-                .map(v => (
+      <main className="pt-20 px-4">
+        <div className="max-w-6xl mx-auto">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            {/* Левая колонка - видео и инфо */}
+            <div className="lg:col-span-2">
+              <VideoPlayer video={video} />
+              <VideoInfo video={video} />
+            </div>
+
+            {/* Правая колонка - рекомендации */}
+            <div className="lg:col-span-1">
+              <h2 className="text-lg font-bold mb-4 text-[#1A1A1A]">Рекомендуемые</h2>
+              <div className="space-y-4">
+                {related.map(v => (
                   <RelatedVideos key={v.id} video={v} />
                 ))}
+              </div>
             </div>
           </div>
         </div>
