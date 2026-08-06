@@ -126,6 +126,9 @@ r.GET("/api/search", searchVideos)
 r.POST("/api/upload", authMiddleware(), uploadVideo)
 	r.POST("/api/like", authMiddleware(), likeVideo)
 	r.GET("/api/videos/:id/likes", authMiddleware(), getVideoLikes)
+r.GET("/api/videos/:id/comments", getVideoComments)
+	r.POST("/api/comments", authMiddleware(), addComment)
+	r.DELETE("/api/comments/:id", authMiddleware(), deleteComment)
 
 log.Println("Server starting on :8080")
 r.Run(":8080")
@@ -857,4 +860,114 @@ func recoverPassword(c *gin.Context) {
 		"password": defaultPassword,
 		"message":  fmt.Sprintf("Пароль для %s восстановлен", username),
 	})
+}
+
+// Comment input
+type CommentInput struct {
+	VideoID int    `json:"video_id"`
+	Content string `json:"content"`
+}
+
+// GET /api/videos/:id/comments - получить комментарии видео
+func getVideoComments(c *gin.Context) {
+	videoID := c.Param("id")
+	
+	query := `
+		SELECT c.id, c.user_id, u.username, c.content, c.created_at
+		FROM comments c
+		JOIN users u ON c.user_id = u.id
+		WHERE c.video_id = $1
+		ORDER BY c.created_at DESC
+	`
+	
+	rows, err := db.Query(query, videoID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	type Comment struct {
+		ID        int    `json:"id"`
+		UserID    int    `json:"user_id"`
+		Username  string `json:"username"`
+		Content   string `json:"content"`
+		CreatedAt string `json:"created_at"`
+	}
+
+	var comments []Comment
+	for rows.Next() {
+		var comment Comment
+		err := rows.Scan(&comment.ID, &comment.UserID, &comment.Username, &comment.Content, &comment.CreatedAt)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		comments = append(comments, comment)
+	}
+
+	c.JSON(http.StatusOK, comments)
+}
+
+// POST /api/comments - добавить комментарий
+func addComment(c *gin.Context) {
+	userID := c.GetInt("user_id")
+	username := c.GetString("username")
+	
+	var input CommentInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
+		return
+	}
+
+	if strings.TrimSpace(input.Content) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Комментарий не может быть пустым"})
+		return
+	}
+
+	var commentID int
+	err := db.QueryRow(`
+		INSERT INTO comments (user_id, video_id, content) 
+		VALUES ($1, $2, $3) 
+		RETURNING id
+	`, userID, input.VideoID, input.Content).Scan(&commentID)
+
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка сохранения комментария: " + err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"id": commentID,
+		"user_id": userID,
+		"username": username,
+		"content": input.Content,
+		"message": "Комментарий добавлен",
+	})
+}
+
+// DELETE /api/comments/:id - удалить комментарий
+func deleteComment(c *gin.Context) {
+	userID := c.GetInt("user_id")
+	commentID := c.Param("id")
+
+	// Проверяем что комментарий принадлежит пользователю
+	var exists int
+	err := db.QueryRow("SELECT COUNT(*) FROM comments WHERE id = $1 AND user_id = $2", commentID, userID).Scan(&exists)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка базы данных"})
+		return
+	}
+	if exists == 0 {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Нельзя удалить чужой комментарий"})
+		return
+	}
+
+	_, err = db.Exec("DELETE FROM comments WHERE id = $1 AND user_id = $2", commentID, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка удаления комментария"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Комментарий удалён"})
 }

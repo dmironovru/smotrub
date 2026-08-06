@@ -6,6 +6,7 @@ import Header from '@/components/Header'
 import VideoPlayer from '@/components/VideoPlayer'
 import VideoInfo from '@/components/VideoInfo'
 import RelatedVideos from '@/components/RelatedVideos'
+import CommentsList from '@/components/CommentsList'
 
 interface Video {
   id: number
@@ -79,6 +80,7 @@ export default function VideoPage() {
             <div className="lg:col-span-2">
               <VideoPlayer video={video} />
               <VideoInfo video={video} />
+              <CommentsList videoId={video.id} />
             </div>
 
             {/* Правая колонка - рекомендации */}
