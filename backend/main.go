@@ -137,6 +137,12 @@ func main() {
 	// View route
 	r.POST("/api/videos/:id/view", incrementView)
 
+	// Subscribe routes
+	r.POST("/api/subscribe", authMiddleware(), toggleSubscribe)
+	r.GET("/api/users/:id/subscribers", getSubscribers)
+	r.GET("/api/users/:id/check-subscription", authMiddleware(), checkSubscription)
+	r.GET("/api/feed", authMiddleware(), getFeed)
+
 	log.Println("Server starting on :8080")
 	r.Run(":8080")
 }
@@ -871,4 +877,121 @@ func incrementView(c *gin.Context) {
 	db.QueryRow("SELECT views FROM videos WHERE id = $1", videoID).Scan(&views)
 
 	c.JSON(http.StatusOK, gin.H{"views": views})
+}
+
+func toggleSubscribe(c *gin.Context) {
+	userID := c.GetInt("user_id")
+
+	var input struct {
+		AuthorID int `json:"author_id"`
+	}
+
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
+		return
+	}
+
+	if userID == input.AuthorID {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Нельзя подписаться на себя"})
+		return
+	}
+
+	var exists int
+	db.QueryRow("SELECT COUNT(*) FROM users WHERE id = $1", input.AuthorID).Scan(&exists)
+	if exists == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Пользователь не найден"})
+		return
+	}
+
+	var subscribed bool
+	db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID).Scan(&subscribed)
+
+	if subscribed {
+		db.Exec("DELETE FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID)
+		c.JSON(http.StatusOK, gin.H{"subscribed": false, "message": "Вы отписались"})
+	} else {
+		db.Exec("INSERT INTO subscriptions (subscriber_id, subscribed_to) VALUES ($1, $2)", userID, input.AuthorID)
+		c.JSON(http.StatusOK, gin.H{"subscribed": true, "message": "Вы подписались"})
+	}
+}
+
+func getSubscribers(c *gin.Context) {
+	userID := c.Param("id")
+
+	query := `SELECT u.id, u.username, u.avatar
+		FROM users u
+		JOIN subscriptions s ON u.id = s.subscriber_id
+		WHERE s.subscribed_to = $1
+		ORDER BY s.created_at DESC`
+
+	rows, err := db.Query(query, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	type Subscriber struct {
+		ID       int    `json:"id"`
+		Username string `json:"username"`
+		Avatar   string `json:"avatar"`
+	}
+
+	var subscribers []Subscriber
+	for rows.Next() {
+		var sub Subscriber
+		err := rows.Scan(&sub.ID, &sub.Username, &sub.Avatar)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		subscribers = append(subscribers, sub)
+	}
+
+	c.JSON(http.StatusOK, subscribers)
+}
+
+func checkSubscription(c *gin.Context) {
+	userID := c.GetInt("user_id")
+	authorID := c.Param("id")
+
+	var subscribed bool
+	db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, authorID).Scan(&subscribed)
+
+	c.JSON(http.StatusOK, gin.H{"subscribed": subscribed})
+}
+
+func getFeed(c *gin.Context) {
+	userID := c.GetInt("user_id")
+
+	query := `SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
+		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
+		FROM videos v
+		JOIN users u ON v.user_id = u.id
+		JOIN subscriptions s ON v.user_id = s.subscribed_to
+		WHERE s.subscriber_id = $1
+		ORDER BY v.created_at DESC
+		LIMIT 20`
+
+	rows, err := db.Query(query, userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	var videos []Video
+	for rows.Next() {
+		var v Video
+		err := rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description,
+			&v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
+		v.Tags, _ = fetchTags(v.ID)
+		videos = append(videos, v)
+	}
+
+	c.JSON(http.StatusOK, videos)
 }

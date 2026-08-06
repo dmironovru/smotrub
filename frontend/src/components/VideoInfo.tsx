@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import LikeButton from './LikeButton'
 import ViewsTracker from './ViewsTracker'
+import SubscribeButton from './SubscribeButton'
 
 interface Video {
   id: number
@@ -29,7 +30,6 @@ function formatNumber(num: number): string {
 
 export default function VideoInfo({ video }: Props) {
   const router = useRouter()
-  const [subscribed, setSubscribed] = useState(false)
   const [currentViews, setCurrentViews] = useState(video.views)
 
   const handleProfileClick = () => {
@@ -59,16 +59,11 @@ export default function VideoInfo({ video }: Props) {
             </button>
             <p className="text-gray-500 text-xs">1.2K подписчиков</p>
           </div>
-          <button
-            onClick={() => setSubscribed(!subscribed)}
-            className={`ml-4 px-4 py-2 rounded-full font-semibold transition-all ${
-              subscribed
-                ? 'bg-[#F5F5F5] text-gray-600 border border-[#E0E0E0]'
-                : 'bg-[#FF6B6B] text-white hover:bg-[#FF5252] glow-coral'
-            }`}
-          >
-            {subscribed ? 'Вы подписаны' : 'Подписаться'}
-          </button>
+          <SubscribeButton 
+            authorId={video.user_id}
+            initialSubscribed={false}
+            initialSubscribersCount={1200}
+          />
         </div>
 
         <div className="flex items-center gap-4">
