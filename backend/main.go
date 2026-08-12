@@ -7,6 +7,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
@@ -14,8 +15,8 @@ import (
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 	_ "github.com/lib/pq"
+	"golang.org/x/crypto/bcrypt"
 )
 
 var db *sql.DB
@@ -38,15 +39,15 @@ type Video struct {
 }
 
 type UserProfile struct {
-	ID           int    `json:"id"`
-	Username     string `json:"username"`
-	Email        string `json:"email"`
-	Avatar       string `json:"avatar"`
-	Subscribers  int    `json:"subscribers"`
-	TotalViews   int    `json:"total_views"`
-	TotalVideos  int    `json:"total_videos"`
-	Description  string `json:"description"`
-	JoinedDate   string `json:"joined_date"`
+	ID          int    `json:"id"`
+	Username    string `json:"username"`
+	Email       string `json:"email"`
+	Avatar      string `json:"avatar"`
+	Subscribers int    `json:"subscribers"`
+	TotalViews  int    `json:"total_views"`
+	TotalVideos int    `json:"total_videos"`
+	Description string `json:"description"`
+	JoinedDate  string `json:"joined_date"`
 }
 
 type RegisterInput struct {
@@ -97,6 +98,7 @@ func main() {
 	r.MaxMultipartMemory = 500 << 20
 
 	r.Static("/videos", "/app/storage/videos")
+	r.Static("/thumbnails", "/app/storage/thumbnails")
 
 	config := cors.DefaultConfig()
 	config.AllowOrigins = []string{"http://localhost:3000", "http://127.0.0.1:3000"}
@@ -137,6 +139,10 @@ func main() {
 	// View route
 	r.POST("/api/videos/:id/view", incrementView)
 
+	// Video management routes
+	r.DELETE("/api/videos/:id", authMiddleware(), deleteVideo)
+	r.PUT("/api/videos/:id", authMiddleware(), updateVideo)
+
 	// Subscribe routes
 	r.POST("/api/subscribe", authMiddleware(), toggleSubscribe)
 	r.GET("/api/users/:id/subscribers", getSubscribers)
@@ -148,101 +154,69 @@ func main() {
 }
 
 func createTables() {
-	_, err := db.Exec(`
-	CREATE TABLE IF NOT EXISTS users (
-	id SERIAL PRIMARY KEY,
-	username VARCHAR(100) UNIQUE NOT NULL,
-	email VARCHAR(255) UNIQUE NOT NULL,
-	password_hash VARCHAR(255) NOT NULL,
-	avatar VARCHAR(255) DEFAULT '/avatars/default.jpg',
-	description TEXT,
-	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-	)`)
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS users (
+	id SERIAL PRIMARY KEY, username VARCHAR(100) UNIQUE NOT NULL,
+	email VARCHAR(255) UNIQUE NOT NULL, password_hash VARCHAR(255) NOT NULL,
+	avatar VARCHAR(255) DEFAULT '/avatars/default.jpg', description TEXT,
+	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
 	if err != nil {
 		log.Printf("Error creating users table: %v", err)
 	}
 
-	_, err = db.Exec(`
-	CREATE TABLE IF NOT EXISTS sessions (
-	id SERIAL PRIMARY KEY,
-	user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-	token VARCHAR(500) UNIQUE NOT NULL,
-	expires_at TIMESTAMP NOT NULL,
-	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-	)`)
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS sessions (
+	id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+	token VARCHAR(500) UNIQUE NOT NULL, expires_at TIMESTAMP NOT NULL,
+	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
 	if err != nil {
 		log.Printf("Error creating sessions table: %v", err)
 	}
 
-	_, err = db.Exec(`
-	CREATE TABLE IF NOT EXISTS videos (
-	id SERIAL PRIMARY KEY,
-	user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-	title VARCHAR(255) NOT NULL,
-	description TEXT,
-	file_path VARCHAR(500) NOT NULL,
-	thumbnail_path VARCHAR(500),
-	duration INTEGER DEFAULT 0,
-	views INTEGER DEFAULT 0,
-	likes INTEGER DEFAULT 0,
-	dislikes INTEGER DEFAULT 0,
-	is_short BOOLEAN DEFAULT FALSE,
-	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-	)`)
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS videos (
+	id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+	title VARCHAR(255) NOT NULL, description TEXT, file_path VARCHAR(500) NOT NULL,
+	thumbnail_path VARCHAR(500), duration INTEGER DEFAULT 0, views INTEGER DEFAULT 0,
+	likes INTEGER DEFAULT 0, dislikes INTEGER DEFAULT 0, is_short BOOLEAN DEFAULT FALSE,
+	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
 	if err != nil {
 		log.Printf("Error creating videos table: %v", err)
 	}
 
-	_, err = db.Exec(`
-	CREATE TABLE IF NOT EXISTS tags (
-	id SERIAL PRIMARY KEY,
-	name VARCHAR(100) UNIQUE NOT NULL
-	)`)
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS tags (
+	id SERIAL PRIMARY KEY, name VARCHAR(100) UNIQUE NOT NULL)`)
 	if err != nil {
 		log.Printf("Error creating tags table: %v", err)
 	}
 
-	_, err = db.Exec(`
-	CREATE TABLE IF NOT EXISTS video_tags (
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS video_tags (
 	video_id INTEGER REFERENCES videos(id) ON DELETE CASCADE,
 	tag_id INTEGER REFERENCES tags(id) ON DELETE CASCADE,
-	PRIMARY KEY (video_id, tag_id)
-	)`)
+	PRIMARY KEY (video_id, tag_id))`)
 	if err != nil {
 		log.Printf("Error creating video_tags table: %v", err)
 	}
 
-	_, err = db.Exec(`
-	CREATE TABLE IF NOT EXISTS comments (
-	id SERIAL PRIMARY KEY,
-	user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS comments (
+	id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
 	video_id INTEGER REFERENCES videos(id) ON DELETE CASCADE,
-	content TEXT NOT NULL,
-	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-	)`)
+	content TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
 	if err != nil {
 		log.Printf("Error creating comments table: %v", err)
 	}
 
-	_, err = db.Exec(`
-	CREATE TABLE IF NOT EXISTS video_likes (
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS video_likes (
 	user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
 	video_id INTEGER REFERENCES videos(id) ON DELETE CASCADE,
-	like_type INTEGER NOT NULL,
-	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-	PRIMARY KEY (user_id, video_id)
-	)`)
+	like_type INTEGER NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	PRIMARY KEY (user_id, video_id))`)
 	if err != nil {
 		log.Printf("Error creating video_likes table: %v", err)
 	}
 
-	_, err = db.Exec(`
-	CREATE TABLE IF NOT EXISTS subscriptions (
+	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS subscriptions (
 	subscriber_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
 	subscribed_to INTEGER REFERENCES users(id) ON DELETE CASCADE,
 	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-	PRIMARY KEY (subscriber_id, subscribed_to)
-	)`)
+	PRIMARY KEY (subscriber_id, subscribed_to))`)
 	if err != nil {
 		log.Printf("Error creating subscriptions table: %v", err)
 	}
@@ -256,7 +230,6 @@ func register(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
 		return
 	}
-
 	var exists int
 	err := db.QueryRow("SELECT COUNT(*) FROM users WHERE email = $1 OR username = $2", input.Email, input.Username).Scan(&exists)
 	if err != nil {
@@ -264,29 +237,17 @@ func register(c *gin.Context) {
 		return
 	}
 	if exists > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "Пользователь с таким email или именем уже существует"})
+		c.JSON(http.StatusConflict, gin.H{"error": "Пользователь уже существует"})
 		return
 	}
-
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка хэширования пароля"})
-		return
-	}
-
+	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
 	var userID int
 	err = db.QueryRow(`INSERT INTO users (username, email, password_hash) VALUES ($1, $2, $3) RETURNING id`, input.Username, input.Email, string(hashedPassword)).Scan(&userID)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка создания пользователя: " + err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-
-	token, err := generateToken(userID, input.Username)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка генерации токена"})
-		return
-	}
-
+	token, _ := generateToken(userID, input.Username)
 	c.JSON(http.StatusOK, gin.H{"id": userID, "username": input.Username, "token": token, "message": "Регистрация успешна"})
 }
 
@@ -296,7 +257,6 @@ func login(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
 		return
 	}
-
 	var userID int
 	var username string
 	var passwordHash string
@@ -305,43 +265,29 @@ func login(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Неверный email или пароль"})
 		return
 	}
-
-	err = bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(input.Password))
-	if err != nil {
+	if bcrypt.CompareHashAndPassword([]byte(passwordHash), []byte(input.Password)) != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "Неверный email или пароль"})
 		return
 	}
-
-	token, err := generateToken(userID, username)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка генерации токена"})
-		return
-	}
-
+	token, _ := generateToken(userID, username)
 	c.JSON(http.StatusOK, gin.H{"id": userID, "username": username, "token": token, "message": "Вход успешен"})
 }
 
-func logout(c *gin.Context) {
-	c.JSON(http.StatusOK, gin.H{"message": "Выход успешен"})
-}
+func logout(c *gin.Context) { c.JSON(http.StatusOK, gin.H{"message": "Выход успешен"}) }
 
 func getMe(c *gin.Context) {
 	userID := c.GetInt("user_id")
-
 	var user UserProfile
 	err := db.QueryRow(`SELECT u.id, u.username, u.email, u.avatar,
-		(SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = u.id) as subscribers,
-		(SELECT COALESCE(SUM(v.views), 0) FROM videos v WHERE v.user_id = u.id) as total_views,
-		(SELECT COUNT(*) FROM videos WHERE user_id = u.id) as total_videos,
-		u.description, u.created_at
+		(SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = u.id),
+		(SELECT COALESCE(SUM(v.views), 0) FROM videos v WHERE v.user_id = u.id),
+		(SELECT COUNT(*) FROM videos WHERE user_id = u.id), u.description, u.created_at
 		FROM users u WHERE u.id = $1`, userID).Scan(&user.ID, &user.Username, &user.Email, &user.Avatar,
 		&user.Subscribers, &user.TotalViews, &user.TotalVideos, &user.Description, &user.JoinedDate)
-
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Пользователь не найден"})
 		return
 	}
-
 	c.JSON(http.StatusOK, user)
 }
 
@@ -353,26 +299,19 @@ func authMiddleware() gin.HandlerFunc {
 			c.Abort()
 			return
 		}
-
 		tokenString := strings.TrimPrefix(authHeader, "Bearer ")
-
-		token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) {
-			return jwtSecret, nil
-		})
-
+		token, err := jwt.ParseWithClaims(tokenString, &Claims{}, func(token *jwt.Token) (interface{}, error) { return jwtSecret, nil })
 		if err != nil || !token.Valid {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Неверный токен"})
 			c.Abort()
 			return
 		}
-
 		claims, ok := token.Claims.(*Claims)
 		if !ok {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "Неверный формат токена"})
 			c.Abort()
 			return
 		}
-
 		c.Set("user_id", claims.UserID)
 		c.Set("username", claims.Username)
 		c.Next()
@@ -380,15 +319,8 @@ func authMiddleware() gin.HandlerFunc {
 }
 
 func generateToken(userID int, username string) (string, error) {
-	claims := Claims{
-		UserID:   userID,
-		Username: username,
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour * 30)),
-			IssuedAt:  jwt.NewNumericDate(time.Now()),
-		},
-	}
-
+	claims := Claims{UserID: userID, Username: username, RegisteredClaims: jwt.RegisteredClaims{
+		ExpiresAt: jwt.NewNumericDate(time.Now().Add(24 * time.Hour * 30)), IssuedAt: jwt.NewNumericDate(time.Now())}}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	return token.SignedString(jwtSecret)
 }
@@ -406,7 +338,6 @@ func uploadVideo(c *gin.Context) {
 	description := c.PostForm("description")
 	tagsStr := c.PostForm("tags")
 	isShortStr := c.PostForm("is_short")
-
 	isShort := isShortStr == "true"
 
 	if title == "" {
@@ -430,7 +361,22 @@ func uploadVideo(c *gin.Context) {
 		return
 	}
 
-	thumbnailPath := "/videos/" + fileName
+	// Генерируем обложку через ffmpeg
+	thumbnailName := fmt.Sprintf("thumb_%d_%s.jpg", userID, title)
+	thumbnailFilePath := "/app/storage/thumbnails/" + thumbnailName
+
+	var scale string
+	if isShort {
+		scale = "360:640" // вертикальная обложка для shorts
+	} else {
+		scale = "640:360" // горизонтальная для обычных видео
+	}
+
+	cmd := exec.Command("ffmpeg", "-i", filePath, "-ss", "00:00:02", "-vframes", "1", "-vf", "scale="+scale, "-y", thumbnailFilePath)
+	if err := cmd.Run(); err != nil {
+		log.Printf("Warning: ffmpeg thumbnail generation failed: %v", err)
+	}
+	thumbnailPath := "/thumbnails/" + thumbnailName
 
 	duration := 60
 	if isShort {
@@ -454,7 +400,6 @@ func uploadVideo(c *gin.Context) {
 			if tagName == "" {
 				continue
 			}
-
 			var tagID int
 			err = db.QueryRow(`SELECT id FROM tags WHERE name = $1`, tagName).Scan(&tagID)
 			if err != nil {
@@ -464,7 +409,6 @@ func uploadVideo(c *gin.Context) {
 					continue
 				}
 			}
-
 			_, err = db.Exec(`INSERT INTO video_tags (video_id, tag_id) VALUES ($1, $2)`, videoID, tagID)
 			if err != nil {
 				log.Printf("Ошибка связи тега: %v", err)
@@ -475,42 +419,21 @@ func uploadVideo(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"id": videoID, "message": "Видео загружено"})
 }
 
-func getVideos(c *gin.Context) {
-	videos, err := fetchVideos("FALSE")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, videos)
-}
-
-func getShorts(c *gin.Context) {
-	videos, err := fetchVideos("TRUE")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-	c.JSON(http.StatusOK, videos)
-}
+func getVideos(c *gin.Context) { videos, _ := fetchVideos("FALSE"); c.JSON(http.StatusOK, videos) }
+func getShorts(c *gin.Context) { videos, _ := fetchVideos("TRUE"); c.JSON(http.StatusOK, videos) }
 
 func fetchVideos(isShort string) ([]Video, error) {
-	query := `SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path, 
+	rows, err := db.Query(`SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
 		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
-		FROM videos v JOIN users u ON v.user_id = u.id WHERE v.is_short = $1 ORDER BY v.created_at DESC`
-	rows, err := db.Query(query, isShort)
+		FROM videos v JOIN users u ON v.user_id = u.id WHERE v.is_short = $1 ORDER BY v.created_at DESC`, isShort)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
 	var videos []Video
 	for rows.Next() {
 		var v Video
-		err := rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description,
-			&v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
-		if err != nil {
-			return nil, err
-		}
+		rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description, &v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
 		v.Tags, _ = fetchTags(v.ID)
 		videos = append(videos, v)
 	}
@@ -522,26 +445,21 @@ func getVideoByID(c *gin.Context) {
 	var v Video
 	err := db.QueryRow(`SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
 		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
-		FROM videos v JOIN users u ON v.user_id = u.id WHERE v.id = $1`, id).Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description,
-		&v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
-
+		FROM videos v JOIN users u ON v.user_id = u.id WHERE v.id = $1`, id).Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description, &v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Video not found"})
 		return
 	}
-
 	v.Tags, _ = fetchTags(v.ID)
 	c.JSON(http.StatusOK, v)
 }
 
 func fetchTags(videoID int) ([]string, error) {
-	query := `SELECT t.name FROM tags t JOIN video_tags vt ON t.id = vt.tag_id WHERE vt.video_id = $1`
-	rows, err := db.Query(query, videoID)
+	rows, err := db.Query(`SELECT t.name FROM tags t JOIN video_tags vt ON t.id = vt.tag_id WHERE vt.video_id = $1`, videoID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-
 	var tags []string
 	for rows.Next() {
 		var tag string
@@ -553,46 +471,34 @@ func fetchTags(videoID int) ([]string, error) {
 
 func getUserProfile(c *gin.Context) {
 	userID := c.Param("id")
-
 	var profile UserProfile
 	err := db.QueryRow(`SELECT u.id, u.username, u.email, u.avatar,
-		(SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = u.id) as subscribers,
-		(SELECT COALESCE(SUM(v.views), 0) FROM videos v WHERE v.user_id = u.id) as total_views,
-		(SELECT COUNT(*) FROM videos WHERE user_id = u.id) as total_videos,
-		u.description, u.created_at
+		(SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = u.id),
+		(SELECT COALESCE(SUM(v.views), 0) FROM videos v WHERE v.user_id = u.id),
+		(SELECT COUNT(*) FROM videos WHERE user_id = u.id), u.description, u.created_at
 		FROM users u WHERE u.id = $1`, userID).Scan(&profile.ID, &profile.Username, &profile.Email, &profile.Avatar,
 		&profile.Subscribers, &profile.TotalViews, &profile.TotalVideos, &profile.Description, &profile.JoinedDate)
-
 	if err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
 		return
 	}
-
 	c.JSON(http.StatusOK, profile)
 }
 
 func getUserVideos(c *gin.Context) {
 	userID := c.Param("id")
-
-	query := `SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path, 
+	rows, err := db.Query(`SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
 		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
-		FROM videos v JOIN users u ON v.user_id = u.id WHERE v.user_id = $1 ORDER BY v.created_at DESC`
-	rows, err := db.Query(query, userID)
+		FROM videos v JOIN users u ON v.user_id = u.id WHERE v.user_id = $1 ORDER BY v.created_at DESC`, userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 	defer rows.Close()
-
 	var videos []Video
 	for rows.Next() {
 		var v Video
-		err := rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description,
-			&v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
+		rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description, &v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
 		v.Tags, _ = fetchTags(v.ID)
 		videos = append(videos, v)
 	}
@@ -609,28 +515,15 @@ func getRecommendations(c *gin.Context) {
 		c.JSON(http.StatusOK, videos)
 		return
 	}
-
-	query := `SELECT DISTINCT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
+	rows, _ := db.Query(`SELECT DISTINCT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
 		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
-		FROM videos v JOIN users u ON v.user_id = u.id
-		JOIN video_tags vt ON v.id = vt.video_id JOIN tags t ON vt.tag_id = t.id
-		WHERE t.name = ANY(string_to_array($1, ',')) ORDER BY v.likes DESC LIMIT 10`
-	rows, err := db.Query(query, tags)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
+		FROM videos v JOIN users u ON v.user_id = u.id JOIN video_tags vt ON v.id = vt.video_id JOIN tags t ON vt.tag_id = t.id
+		WHERE t.name = ANY(string_to_array($1, ',')) ORDER BY v.likes DESC LIMIT 10`, tags)
 	defer rows.Close()
-
 	var videos []Video
 	for rows.Next() {
 		var v Video
-		err := rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description,
-			&v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
+		rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description, &v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
 		v.Tags, _ = fetchTags(v.ID)
 		videos = append(videos, v)
 	}
@@ -640,53 +533,53 @@ func getRecommendations(c *gin.Context) {
 func searchVideos(c *gin.Context) {
 	q := c.Query("q")
 	if q == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Query parameter 'q' is required"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Query required"})
 		return
 	}
-
-	query := `SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
+	rows, _ := db.Query(`SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
 		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
-		FROM videos v JOIN users u ON v.user_id = u.id
-		WHERE v.title ILIKE $1 OR v.description ILIKE $1 ORDER BY v.views DESC LIMIT 20`
-	rows, err := db.Query(query, "%"+q+"%")
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
+		FROM videos v JOIN users u ON v.user_id = u.id WHERE v.title ILIKE $1 ORDER BY v.views DESC LIMIT 20`, "%"+q+"%")
 	defer rows.Close()
-
 	var videos []Video
 	for rows.Next() {
 		var v Video
-		err := rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description,
-			&v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
+		rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description, &v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
 		v.Tags, _ = fetchTags(v.ID)
 		videos = append(videos, v)
 	}
 	c.JSON(http.StatusOK, videos)
 }
 
-type LikeInput struct {
-	VideoID  int `json:"video_id"`
-	LikeType int `json:"like_type"`
-}
-
 func likeVideo(c *gin.Context) {
 	userID := c.GetInt("user_id")
 
-	var input LikeInput
+	var input struct {
+		VideoID  int `json:"video_id"`
+		LikeType int `json:"like_type"`
+	}
+
 	if err := c.ShouldBindJSON(&input); err != nil {
+		log.Printf("Bind error: %v", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
+		return
+	}
+
+	log.Printf("Like request: user_id=%d, video_id=%d, like_type=%d", userID, input.VideoID, input.LikeType)
+
+	if input.VideoID <= 0 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверный video_id"})
 		return
 	}
 
 	var exists int
 	err := db.QueryRow("SELECT COUNT(*) FROM videos WHERE id = $1", input.VideoID).Scan(&exists)
-	if err != nil || exists == 0 {
+	if err != nil {
+		log.Printf("DB error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка базы данных"})
+		return
+	}
+	if exists == 0 {
+		log.Printf("Video %d not found", input.VideoID)
 		c.JSON(http.StatusNotFound, gin.H{"error": "Видео не найдено"})
 		return
 	}
@@ -696,24 +589,13 @@ func likeVideo(c *gin.Context) {
 
 	if err == sql.ErrNoRows {
 		if input.LikeType != 0 {
-			_, err = db.Exec("INSERT INTO video_likes (user_id, video_id, like_type) VALUES ($1, $2, $3)", userID, input.VideoID, input.LikeType)
-			if err != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка сохранения лайка"})
-				return
-			}
+			db.Exec("INSERT INTO video_likes (user_id, video_id, like_type) VALUES ($1, $2, $3)", userID, input.VideoID, input.LikeType)
 		}
-	} else if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка базы данных"})
-		return
-	} else {
+	} else if err == nil {
 		if input.LikeType == 0 {
-			_, err = db.Exec("DELETE FROM video_likes WHERE user_id = $1 AND video_id = $2", userID, input.VideoID)
+			db.Exec("DELETE FROM video_likes WHERE user_id = $1 AND video_id = $2", userID, input.VideoID)
 		} else {
-			_, err = db.Exec("UPDATE video_likes SET like_type = $1 WHERE user_id = $2 AND video_id = $3", input.LikeType, userID, input.VideoID)
-		}
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка обновления лайка"})
-			return
+			db.Exec("UPDATE video_likes SET like_type = $1 WHERE user_id = $2 AND video_id = $3", input.LikeType, userID, input.VideoID)
 		}
 	}
 
@@ -728,16 +610,9 @@ func likeVideo(c *gin.Context) {
 func getVideoLikes(c *gin.Context) {
 	videoID := c.Param("id")
 	userID := c.GetInt("user_id")
-
-	var likes, dislikes int
-	var userLike int = 0
-
+	var likes, dislikes, userLike int
 	db.QueryRow("SELECT COALESCE(SUM(CASE WHEN like_type = 1 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN like_type = -1 THEN 1 ELSE 0 END), 0) FROM video_likes WHERE video_id = $1", videoID).Scan(&likes, &dislikes)
-
-	if userID > 0 {
-		db.QueryRow("SELECT like_type FROM video_likes WHERE user_id = $1 AND video_id = $2", userID, videoID).Scan(&userLike)
-	}
-
+	db.QueryRow("SELECT COALESCE(like_type, 0) FROM video_likes WHERE user_id = $1 AND video_id = $2", userID, videoID).Scan(&userLike)
 	c.JSON(http.StatusOK, gin.H{"likes": likes, "dislikes": dislikes, "user_like": userLike})
 }
 
@@ -747,17 +622,12 @@ func updateVideoLikes(videoID int) {
 	db.Exec("UPDATE videos SET likes = $1, dislikes = $2 WHERE id = $3", likes, dislikes, videoID)
 }
 
-type RecoverInput struct {
-	Email string `json:"email"`
-}
-
 func recoverPassword(c *gin.Context) {
-	var input RecoverInput
+	var input struct{ Email string }
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
 		return
 	}
-
 	var userID int
 	var username string
 	err := db.QueryRow("SELECT id, username FROM users WHERE email = $1", input.Email).Scan(&userID, &username)
@@ -765,147 +635,140 @@ func recoverPassword(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Пользователь не найден"})
 		return
 	}
-
-	defaultPassword := "smotrub123"
-	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte(defaultPassword), bcrypt.DefaultCost)
+	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("smotrub123"), bcrypt.DefaultCost)
 	db.Exec("UPDATE users SET password_hash = $1 WHERE id = $2", string(hashedPassword), userID)
-
-	c.JSON(http.StatusOK, gin.H{"password": defaultPassword, "message": fmt.Sprintf("Пароль для %s восстановлен", username)})
-}
-
-type CommentInput struct {
-	VideoID int    `json:"video_id"`
-	Content string `json:"content"`
+	c.JSON(http.StatusOK, gin.H{"password": "smotrub123", "message": fmt.Sprintf("Пароль для %s восстановлен", username)})
 }
 
 func getVideoComments(c *gin.Context) {
 	videoID := c.Param("id")
-
-	query := `SELECT c.id, c.user_id, u.username, c.content, c.created_at
-		FROM comments c JOIN users u ON c.user_id = u.id
-		WHERE c.video_id = $1 ORDER BY c.created_at DESC`
-
-	rows, err := db.Query(query, videoID)
+	rows, err := db.Query(`SELECT c.id, c.user_id, u.username, c.content, c.created_at
+		FROM comments c JOIN users u ON c.user_id = u.id WHERE c.video_id = $1 ORDER BY c.created_at DESC`, videoID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 	defer rows.Close()
-
 	type Comment struct {
-		ID        int    `json:"id"`
-		UserID    int    `json:"user_id"`
-		Username  string `json:"username"`
-		Content   string `json:"content"`
-		CreatedAt string `json:"created_at"`
+		ID, UserID                   int
+		Username, Content, CreatedAt string
 	}
-
 	var comments []Comment
 	for rows.Next() {
 		var comment Comment
-		err := rows.Scan(&comment.ID, &comment.UserID, &comment.Username, &comment.Content, &comment.CreatedAt)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
+		rows.Scan(&comment.ID, &comment.UserID, &comment.Username, &comment.Content, &comment.CreatedAt)
 		comments = append(comments, comment)
 	}
-
 	c.JSON(http.StatusOK, comments)
 }
 
 func addComment(c *gin.Context) {
 	userID := c.GetInt("user_id")
 	username := c.GetString("username")
-
-	var input CommentInput
+	var input struct {
+		VideoID int    `json:"video_id"`
+		Content string `json:"content"`
+	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
 		return
 	}
-
 	if strings.TrimSpace(input.Content) == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Комментарий не может быть пустым"})
 		return
 	}
-
 	var commentID int
 	err := db.QueryRow(`INSERT INTO comments (user_id, video_id, content) VALUES ($1, $2, $3) RETURNING id`, userID, input.VideoID, input.Content).Scan(&commentID)
-
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка сохранения комментария: " + err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка добавления комментария"})
 		return
 	}
-
 	c.JSON(http.StatusOK, gin.H{"id": commentID, "user_id": userID, "username": username, "content": input.Content, "message": "Комментарий добавлен"})
 }
 
 func deleteComment(c *gin.Context) {
 	userID := c.GetInt("user_id")
 	commentID := c.Param("id")
-
 	var exists int
-	err := db.QueryRow("SELECT COUNT(*) FROM comments WHERE id = $1 AND user_id = $2", commentID, userID).Scan(&exists)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка базы данных"})
-		return
-	}
+	db.QueryRow("SELECT COUNT(*) FROM comments WHERE id = $1 AND user_id = $2", commentID, userID).Scan(&exists)
 	if exists == 0 {
 		c.JSON(http.StatusForbidden, gin.H{"error": "Нельзя удалить чужой комментарий"})
 		return
 	}
-
-	_, err = db.Exec("DELETE FROM comments WHERE id = $1 AND user_id = $2", commentID, userID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка удаления комментария"})
-		return
-	}
-
+	db.Exec("DELETE FROM comments WHERE id = $1 AND user_id = $2", commentID, userID)
 	c.JSON(http.StatusOK, gin.H{"message": "Комментарий удалён"})
 }
 
 func incrementView(c *gin.Context) {
 	videoID := c.Param("id")
-
-	_, err := db.Exec("UPDATE videos SET views = views + 1 WHERE id = $1", videoID)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка обновления просмотров"})
-		return
-	}
-
+	db.Exec("UPDATE videos SET views = views + 1 WHERE id = $1", videoID)
 	var views int
 	db.QueryRow("SELECT views FROM videos WHERE id = $1", videoID).Scan(&views)
-
 	c.JSON(http.StatusOK, gin.H{"views": views})
 }
 
-func toggleSubscribe(c *gin.Context) {
+func deleteVideo(c *gin.Context) {
 	userID := c.GetInt("user_id")
-
-	var input struct {
-		AuthorID int `json:"author_id"`
+	videoID := c.Param("id")
+	var exists int
+	db.QueryRow("SELECT COUNT(*) FROM videos WHERE id = $1 AND user_id = $2", videoID, userID).Scan(&exists)
+	if exists == 0 {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Нельзя удалить чужое видео"})
+		return
 	}
+	var filePath string
+	db.QueryRow("SELECT file_path FROM videos WHERE id = $1", videoID).Scan(&filePath)
+	db.Exec("DELETE FROM video_tags WHERE video_id = $1", videoID)
+	db.Exec("DELETE FROM video_likes WHERE video_id = $1", videoID)
+	db.Exec("DELETE FROM comments WHERE video_id = $1", videoID)
+	db.Exec("DELETE FROM videos WHERE id = $1 AND user_id = $2", videoID, userID)
+	if filePath != "" {
+		os.Remove("/app/storage" + filePath)
+	}
+	c.JSON(http.StatusOK, gin.H{"message": "Видео удалено"})
+}
 
+func updateVideo(c *gin.Context) {
+	userID := c.GetInt("user_id")
+	videoID := c.Param("id")
+	var exists int
+	db.QueryRow("SELECT COUNT(*) FROM videos WHERE id = $1 AND user_id = $2", videoID, userID).Scan(&exists)
+	if exists == 0 {
+		c.JSON(http.StatusForbidden, gin.H{"error": "Нельзя редактировать чужое видео"})
+		return
+	}
+	var input struct{ Title, Description string }
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
 		return
 	}
+	if input.Title == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Название обязательно"})
+		return
+	}
+	db.Exec(`UPDATE videos SET title = $1, description = $2 WHERE id = $3 AND user_id = $4`, input.Title, input.Description, videoID, userID)
+	c.JSON(http.StatusOK, gin.H{"message": "Видео обновлено"})
+}
 
+func toggleSubscribe(c *gin.Context) {
+	userID := c.GetInt("user_id")
+	var input struct{ AuthorID int }
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
+		return
+	}
 	if userID == input.AuthorID {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Нельзя подписаться на себя"})
 		return
 	}
-
 	var exists int
 	db.QueryRow("SELECT COUNT(*) FROM users WHERE id = $1", input.AuthorID).Scan(&exists)
 	if exists == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Пользователь не найден"})
 		return
 	}
-
 	var subscribed bool
 	db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID).Scan(&subscribed)
-
 	if subscribed {
 		db.Exec("DELETE FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID)
 		c.JSON(http.StatusOK, gin.H{"subscribed": false, "message": "Вы отписались"})
@@ -917,81 +780,51 @@ func toggleSubscribe(c *gin.Context) {
 
 func getSubscribers(c *gin.Context) {
 	userID := c.Param("id")
-
-	query := `SELECT u.id, u.username, u.avatar
-		FROM users u
-		JOIN subscriptions s ON u.id = s.subscriber_id
-		WHERE s.subscribed_to = $1
-		ORDER BY s.created_at DESC`
-
-	rows, err := db.Query(query, userID)
+	rows, err := db.Query(`SELECT u.id, u.username, u.avatar FROM users u
+		JOIN subscriptions s ON u.id = s.subscriber_id WHERE s.subscribed_to = $1 ORDER BY s.created_at DESC`, userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 	defer rows.Close()
-
 	type Subscriber struct {
-		ID       int    `json:"id"`
-		Username string `json:"username"`
-		Avatar   string `json:"avatar"`
+		ID               int
+		Username, Avatar string
 	}
-
 	var subscribers []Subscriber
 	for rows.Next() {
 		var sub Subscriber
-		err := rows.Scan(&sub.ID, &sub.Username, &sub.Avatar)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
+		rows.Scan(&sub.ID, &sub.Username, &sub.Avatar)
 		subscribers = append(subscribers, sub)
 	}
-
 	c.JSON(http.StatusOK, subscribers)
 }
 
 func checkSubscription(c *gin.Context) {
 	userID := c.GetInt("user_id")
 	authorID := c.Param("id")
-
 	var subscribed bool
 	db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, authorID).Scan(&subscribed)
-
 	c.JSON(http.StatusOK, gin.H{"subscribed": subscribed})
 }
 
 func getFeed(c *gin.Context) {
 	userID := c.GetInt("user_id")
-
-	query := `SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
-		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
-		FROM videos v
-		JOIN users u ON v.user_id = u.id
-		JOIN subscriptions s ON v.user_id = s.subscribed_to
-		WHERE s.subscriber_id = $1
-		ORDER BY v.created_at DESC
-		LIMIT 20`
-
-	rows, err := db.Query(query, userID)
+	rows, err := db.Query(`SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
+		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short FROM videos v
+		JOIN users u ON v.user_id = u.id JOIN subscriptions s ON v.user_id = s.subscribed_to
+		WHERE s.subscriber_id = $1 ORDER BY v.created_at DESC LIMIT 20`, userID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 	defer rows.Close()
-
 	var videos []Video
 	for rows.Next() {
 		var v Video
-		err := rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description,
-			&v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
-		if err != nil {
-			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-			return
-		}
+		rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description, &v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
 		v.Tags, _ = fetchTags(v.ID)
 		videos = append(videos, v)
 	}
-
 	c.JSON(http.StatusOK, videos)
 }

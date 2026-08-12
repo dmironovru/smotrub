@@ -34,7 +34,7 @@ interface Video {
 export default function ProfilePage() {
   const params = useParams()
   const userId = params.id as string
-  
+
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [videos, setVideos] = useState<Video[]>([])
   const [loading, setLoading] = useState(true)
@@ -43,18 +43,18 @@ export default function ProfilePage() {
   useEffect(() => {
     Promise.all([
       fetch(`http://localhost:8080/api/users/${userId}`).then(res => res.json()),
-      fetch(`http://localhost:8080/api/users/${userId}/videos`).then(res => res.json())
+      fetch(`http://localhost:8080/api/users/${userId}/videos`).then(res => res.json()),
     ])
-    .then(([profileData, videosData]) => {
-      setProfile(profileData)
-      setVideos(videosData || [])
-      setLoading(false)
-    })
-    .catch(err => {
-      console.error(err)
-      setVideos([])
-      setLoading(false)
-    })
+      .then(([profileData, videosData]) => {
+        setProfile(profileData)
+        setVideos(videosData || [])
+        setLoading(false)
+      })
+      .catch((err) => {
+        console.error(err)
+        setVideos([])
+        setLoading(false)
+      })
   }, [userId])
 
   if (loading) {
@@ -62,7 +62,7 @@ export default function ProfilePage() {
       <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
         <Header />
         <div className="flex justify-center items-center h-screen">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#FF6B6B]"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#FF6B6B]" />
         </div>
       </div>
     )
@@ -93,9 +93,8 @@ export default function ProfilePage() {
     return profile.username[0].toUpperCase()
   }
 
-  // Разделяем видео и shorts (с защитой от null)
-  const regularVideos = (videos || []).filter(v => !v.is_short)
-  const shortsVideos = (videos || []).filter(v => v.is_short)
+  const regularVideos = (videos || []).filter((v) => !v.is_short)
+  const shortsVideos = (videos || []).filter((v) => v.is_short)
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
@@ -108,11 +107,11 @@ export default function ProfilePage() {
               <div className="w-32 h-32 bg-gradient-to-br from-[#FF6B6B] to-[#FF5252] rounded-full flex items-center justify-center text-white text-4xl font-bold shadow-lg glow-coral">
                 {getInitial()}
               </div>
-              
+
               <div className="flex-1">
-                <h1 className="text-3xl font-bold text-[#1A1A1A]">{profile.username || 'Пользователь'}</h1>
-                <p className="text-gray-500 text-sm mt-1">@{(profile.username || 'user').toLowerCase()}</p>
-                
+                <h1 className="text-3xl font-bold text-[#1A1A1A]">{profile.username || `User${profile.id || ''}`}<
+                <p className="text-gray-500 text-sm mt-1">@{profile.username ? profile.username.toLowerCase() : `user${profile.id || ''}`}</p>
+
                 <div className="flex flex-wrap gap-6 mt-4">
                   <div>
                     <p className="text-2xl font-bold text-[#1A1A1A]">{formatNumber(profile.subscribers || 0)}</p>
@@ -158,30 +157,32 @@ export default function ProfilePage() {
             <div className="mb-12">
               <h2 className="text-xl font-bold mb-6 text-[#1A1A1A] flex items-center gap-2">
                 <svg className="w-6 h-6 text-[#FF6B6B]" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M8 5v14l11-7z"/>
+                  <path d="M8 5v14l11-7z" />
                 </svg>
                 Видео
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                {regularVideos.map(video => (
+                {regularVideos.map((video) => (
                   <VideoCard key={video.id} video={video} />
                 ))}
               </div>
             </div>
           )}
 
-          {/* Shorts */}
+          {/* Shorts — исправленный блок с flex justify-center */}
           {shortsVideos.length > 0 && (
             <div>
               <h2 className="text-xl font-bold mb-6 text-[#1A1A1A] flex items-center gap-2">
                 <svg className="w-6 h-6 text-[#FF6B6B]" fill="currentColor" viewBox="0 0 24 24">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/>
+                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z" />
                 </svg>
                 Shorts
               </h2>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4">
-                {shortsVideos.map(video => (
-                  <VideoCard key={video.id} video={video} />
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                {shortsVideos.map((video) => (
+                  <div key={video.id} className="flex justify-center">
+                    <VideoCard video={video} />
+                  </div>
                 ))}
               </div>
             </div>

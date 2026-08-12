@@ -15,7 +15,7 @@ interface Video {
   views: number
   likes: number
   dislikes: number
-  tags: string[]
+  tags: string[] | null
 }
 
 interface Props {
@@ -31,6 +31,7 @@ function formatNumber(num: number): string {
 export default function VideoInfo({ video }: Props) {
   const router = useRouter()
   const [currentViews, setCurrentViews] = useState(video.views)
+  const tags = video.tags || []
 
   const handleProfileClick = () => {
     router.push(`/profile/${video.user_id}`)
@@ -92,9 +93,9 @@ export default function VideoInfo({ video }: Props) {
         </p>
         <p className="mt-2 text-sm whitespace-pre-wrap text-[#1A1A1A]">{video.description}</p>
         
-        {video.tags.length > 0 && (
+        {tags.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-4">
-            {video.tags.map((tag, i) => (
+            {tags.map((tag, i) => (
               <span key={i} className="px-3 py-1 bg-white border border-[#E0E0E0] rounded-full text-xs hover:border-[#FF6B6B] transition-colors cursor-pointer text-gray-600">
                 #{tag}
               </span>
