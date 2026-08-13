@@ -21,9 +21,10 @@ interface Video {
 
 interface Props {
   video: Video
+  showSubscribe?: boolean // по умолчанию false
 }
 
-export default function ShortCard({ video }: Props) {
+export default function ShortCard({ video, showSubscribe = false }: Props) {
   const router = useRouter()
   const tags = video.tags || []
   const [currentUserId, setCurrentUserId] = useState<number | null>(null)
@@ -39,8 +40,6 @@ export default function ShortCard({ video }: Props) {
         setCurrentUserId(null)
       }
     }
-
-    // Получаем количество подписчиков автора
     fetchSubscribers()
   }, [video.user_id])
 
@@ -72,7 +71,6 @@ export default function ShortCard({ video }: Props) {
     fetchSubscribers()
   }
 
-  // Останавливаем распространение клика на родительский элемент
   const handleButtonClick = (e: React.MouseEvent) => {
     e.stopPropagation()
   }
@@ -87,7 +85,6 @@ export default function ShortCard({ video }: Props) {
         minWidth: '180px'
       }}
     >
-      {/* Thumbnail */}
       {hasThumbnail ? (
         <img
           src={`http://localhost:8080${video.thumbnail}`}
@@ -103,24 +100,19 @@ export default function ShortCard({ video }: Props) {
         </div>
       )}
 
-      {/* Градиент поверх обложки */}
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
-      {/* Контент поверх обложки */}
       <div className="absolute inset-0 p-3 flex flex-col justify-end">
-        {/* Shorts иконка */}
         <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-sm rounded-full p-1.5">
           <svg className="w-4 h-4 text-white" fill="currentColor" viewBox="0 0 24 24">
             <path d="M17.77 10.32l-1.2-.5L18 9.06a3.74 3.74 0 00-3.5-6.62L6 5.22a3.74 3.74 0 00.36 7.4l1.2.5L6.23 14a3.74 3.74 0 003.5 6.62l8.5-2.78a3.74 3.74 0 00-.36-7.4z"/>
           </svg>
         </div>
 
-        {/* Длительность */}
         <div className="absolute top-2 left-2 bg-black/80 backdrop-blur-sm rounded px-2 py-1">
           <span className="text-xs text-white font-medium">{formatDuration(video.duration)}</span>
         </div>
 
-        {/* Информация */}
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <div className="w-6 h-6 bg-gradient-to-br from-[#FF6B6B] to-[#FF5252] rounded-full flex items-center justify-center text-white text-xs font-bold">
@@ -131,16 +123,18 @@ export default function ShortCard({ video }: Props) {
 
           <h3 className="text-sm font-semibold text-white line-clamp-2">{video.title || 'Без названия'}</h3>
 
-          {/* Кнопка подписки — с остановкой распространения клика */}
-          <div onClick={handleButtonClick} className="mt-1">
-            <SubscribeButton 
-              authorId={video.user_id}
-              currentUserId={currentUserId}
-              initialSubscribed={false}
-              initialSubscribersCount={subscribersCount}
-              onSubscriptionChange={handleSubscriptionChange}
-            />
-          </div>
+          {/* Кнопка подписки — только если showSubscribe = true */}
+          {showSubscribe && (
+            <div onClick={handleButtonClick} className="mt-1">
+              <SubscribeButton 
+                authorId={video.user_id}
+                currentUserId={currentUserId}
+                initialSubscribed={false}
+                initialSubscribersCount={subscribersCount}
+                onSubscriptionChange={handleSubscriptionChange}
+              />
+            </div>
+          )}
 
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-2">
@@ -152,7 +146,6 @@ export default function ShortCard({ video }: Props) {
         </div>
       </div>
 
-      {/* Hover эффект */}
       <div className="absolute inset-0 bg-[#FF6B6B]/20 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
     </div>
   )
