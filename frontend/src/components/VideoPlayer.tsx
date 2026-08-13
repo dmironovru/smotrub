@@ -22,7 +22,26 @@ export default function VideoPlayer({ video }: Props) {
   const [isMuted, setIsMuted] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [showControls, setShowControls] = useState(true)
+  const [hasIncrementedView, setHasIncrementedView] = useState(false)
   const controlsTimeoutRef = useRef<NodeJS.Timeout>()
+
+  // Увеличиваем просмотры при загрузке видео (только один раз)
+  useEffect(() => {
+    if (!hasIncrementedView && video.id) {
+      const incrementViews = async () => {
+        try {
+          await fetch(`http://localhost:8080/api/videos/${video.id}/view`, {
+            method: 'POST',
+          })
+          console.log('✅ Views incremented for video:', video.id)
+        } catch (err) {
+          console.error('❌ Error incrementing views:', err)
+        }
+      }
+      incrementViews()
+      setHasIncrementedView(true)
+    }
+  }, [video.id, hasIncrementedView])
 
   useEffect(() => {
     const videoEl = videoRef.current

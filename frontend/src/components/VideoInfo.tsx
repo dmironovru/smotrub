@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import LikeButton from './LikeButton'
 import ViewsTracker from './ViewsTracker'
@@ -31,7 +31,20 @@ function formatNumber(num: number): string {
 export default function VideoInfo({ video }: Props) {
   const router = useRouter()
   const [currentViews, setCurrentViews] = useState(video.views)
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
   const tags = video.tags || []
+
+  useEffect(() => {
+    const userStr = localStorage.getItem('user')
+    if (userStr) {
+      try {
+        const user = JSON.parse(userStr)
+        setCurrentUserId(user.id)
+      } catch {
+        setCurrentUserId(null)
+      }
+    }
+  }, [])
 
   const handleProfileClick = () => {
     router.push(`/profile/${video.user_id}`)
@@ -41,27 +54,34 @@ export default function VideoInfo({ video }: Props) {
     setCurrentViews(newViews)
   }
 
+  // Получаем первую букву username (защита от undefined)
+  const getInitial = () => {
+    if (!video.username) return '?'
+    return video.username[0].toUpperCase()
+  }
+
   return (
     <div className="mt-4">
       <ViewsTracker videoId={video.id} onViewsUpdate={handleViewsUpdate} />
       
-      <h1 className="text-xl font-bold text-[#1A1A1A]">{video.title}</h1>
+      <h1 className="text-xl font-bold text-[#1A1A1A]">{video.title || 'Без названия'}</h1>
       
-      <div className="flex items-center justify-between mt-4 pb-4 border-b border-[#E0E0E0]">
+      <div className="flex items-center justify-between mt-4 pb-4 border-b border-[#E0E0E0] flex-wrap gap-4">
         <div className="flex items-center gap-4">
           <button onClick={handleProfileClick} className="hover:opacity-80 transition-opacity">
             <div className="w-10 h-10 bg-gradient-to-br from-[#FF6B6B] to-[#FF5252] rounded-full flex items-center justify-center text-white font-bold">
-              <span>{video.username[0].toUpperCase()}</span>
+              <span>{getInitial()}</span>
             </div>
           </button>
           <div>
             <button onClick={handleProfileClick} className="font-semibold text-[#1A1A1A] hover:text-[#FF6B6B] transition-colors text-left">
-              {video.username}
+              {video.username || 'Unknown'}
             </button>
             <p className="text-gray-500 text-xs">1.2K подписчиков</p>
           </div>
           <SubscribeButton 
             authorId={video.user_id}
+            currentUserId={currentUserId}
             initialSubscribed={false}
             initialSubscribersCount={1200}
           />
@@ -70,8 +90,8 @@ export default function VideoInfo({ video }: Props) {
         <div className="flex items-center gap-4">
           <LikeButton 
             videoId={video.id}
-            initialLikes={video.likes}
-            initialDislikes={video.dislikes}
+            initialLikes={video.likes || 0}
+            initialDislikes={video.dislikes || 0}
             initialUserLike={0}
           />
           
@@ -91,7 +111,7 @@ export default function VideoInfo({ video }: Props) {
           {' • '}
           <span>Сегодня</span>
         </p>
-        <p className="mt-2 text-sm whitespace-pre-wrap text-[#1A1A1A]">{video.description}</p>
+        <p className="mt-2 text-sm whitespace-pre-wrap text-[#1A1A1A]">{video.description || 'Нет описания'}</p>
         
         {tags.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-4">

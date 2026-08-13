@@ -41,21 +41,51 @@ export default function ProfilePage() {
   const [subscribed, setSubscribed] = useState(false)
 
   useEffect(() => {
-    Promise.all([
-      fetch(`http://localhost:8080/api/users/${userId}`).then(res => res.json()),
-      fetch(`http://localhost:8080/api/users/${userId}/videos`).then(res => res.json()),
-    ])
-      .then(([profileData, videosData]) => {
+    const fetchProfile = async () => {
+      try {
+        const [profileRes, videosRes] = await Promise.all([
+          fetch(`http://localhost:8080/api/users/${userId}`),
+          fetch(`http://localhost:8080/api/users/${userId}/videos`),
+        ])
+
+        if (!profileRes.ok) {
+          throw new Error(`Profile fetch failed: ${profileRes.status}`)
+        }
+
+        const profileData = await profileRes.json()
+        const videosData = await videosRes.json()
+
         setProfile(profileData)
-        setVideos(videosData || [])
-        setLoading(false)
-      })
-      .catch((err) => {
-        console.error(err)
+
+        // Добавляем username из профиля, если в видео его нет
+        const videosWithUsername = (Array.isArray(videosData) ? videosData : []).map((v: Video) => ({
+          ...v,
+          username: v.username || profileData.username || 'Unknown',
+        }))
+
+        setVideos(videosWithUsername)
+      } catch (err) {
+        console.error('Error fetching profile:', err)
         setVideos([])
+      } finally {
         setLoading(false)
-      })
+      }
+    }
+
+    fetchProfile()
   }, [userId])
+
+  const handleVideoDelete = (videoId: number) => {
+    setVideos((prev) => prev.filter((v) => v.id !== videoId))
+    // Обновляем счетчик видео в профиле
+    setProfile((prev) => {
+      if (!prev) return prev
+      return {
+        ...prev,
+        total_videos: Math.max(0, (prev.total_videos || 0) - 1),
+      }
+    })
+  }
 
   if (loading) {
     return (
@@ -109,8 +139,8 @@ export default function ProfilePage() {
               </div>
 
               <div className="flex-1">
-                <h1 className="text-3xl font-bold text-[#1A1A1A]">{profile.username || `User${profile.id || ''}`}<
-                <p className="text-gray-500 text-sm mt-1">@{profile.username ? profile.username.toLowerCase() : `user${profile.id || ''}`}</p>
+                <h1 className="text-3xl font-bold text-[#1A1A1A]">{profile.username || 'Пользователь'}</h1>
+                <p className="text-gray-500 text-sm mt-1">@{(profile.username || 'user').toLowerCase()}</p>
 
                 <div className="flex flex-wrap gap-6 mt-4">
                   <div>
@@ -163,13 +193,13 @@ export default function ProfilePage() {
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                 {regularVideos.map((video) => (
-                  <VideoCard key={video.id} video={video} />
+                  <VideoCard key={video.id} video={video} onDelete={() => handleVideoDelete(video.id)} />
                 ))}
               </div>
             </div>
           )}
 
-          {/* Shorts — исправленный блок с flex justify-center */}
+          {/* Shorts */}
           {shortsVideos.length > 0 && (
             <div>
               <h2 className="text-xl font-bold mb-6 text-[#1A1A1A] flex items-center gap-2">
@@ -181,7 +211,7 @@ export default function ProfilePage() {
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 {shortsVideos.map((video) => (
                   <div key={video.id} className="flex justify-center">
-                    <VideoCard video={video} />
+                    <VideoCard video={video} onDelete={() => handleVideoDelete(video.id)} />
                   </div>
                 ))}
               </div>

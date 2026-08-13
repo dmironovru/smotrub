@@ -155,34 +155,47 @@ func main() {
 
 func createTables() {
 	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS users (
-	id SERIAL PRIMARY KEY, username VARCHAR(100) UNIQUE NOT NULL,
-	email VARCHAR(255) UNIQUE NOT NULL, password_hash VARCHAR(255) NOT NULL,
-	avatar VARCHAR(255) DEFAULT '/avatars/default.jpg', description TEXT,
+	id SERIAL PRIMARY KEY, 
+	username VARCHAR(100) UNIQUE NOT NULL,
+	email VARCHAR(255) UNIQUE NOT NULL, 
+	password_hash VARCHAR(255) NOT NULL,
+	avatar VARCHAR(255) DEFAULT '/avatars/default.jpg', 
+	description TEXT,
 	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
 	if err != nil {
 		log.Printf("Error creating users table: %v", err)
 	}
 
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS sessions (
-	id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-	token VARCHAR(500) UNIQUE NOT NULL, expires_at TIMESTAMP NOT NULL,
+	id SERIAL PRIMARY KEY, 
+	user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+	token VARCHAR(500) UNIQUE NOT NULL, 
+	expires_at TIMESTAMP NOT NULL,
 	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
 	if err != nil {
 		log.Printf("Error creating sessions table: %v", err)
 	}
 
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS videos (
-	id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
-	title VARCHAR(255) NOT NULL, description TEXT, file_path VARCHAR(500) NOT NULL,
-	thumbnail_path VARCHAR(500), duration INTEGER DEFAULT 0, views INTEGER DEFAULT 0,
-	likes INTEGER DEFAULT 0, dislikes INTEGER DEFAULT 0, is_short BOOLEAN DEFAULT FALSE,
+	id SERIAL PRIMARY KEY, 
+	user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+	title VARCHAR(255) NOT NULL, 
+	description TEXT, 
+	file_path VARCHAR(500) NOT NULL,
+	thumbnail_path VARCHAR(500), 
+	duration INTEGER DEFAULT 0, 
+	views INTEGER DEFAULT 0,
+	likes INTEGER DEFAULT 0, 
+	dislikes INTEGER DEFAULT 0, 
+	is_short BOOLEAN DEFAULT FALSE,
 	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
 	if err != nil {
 		log.Printf("Error creating videos table: %v", err)
 	}
 
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS tags (
-	id SERIAL PRIMARY KEY, name VARCHAR(100) UNIQUE NOT NULL)`)
+	id SERIAL PRIMARY KEY, 
+	name VARCHAR(100) UNIQUE NOT NULL)`)
 	if err != nil {
 		log.Printf("Error creating tags table: %v", err)
 	}
@@ -196,9 +209,11 @@ func createTables() {
 	}
 
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS comments (
-	id SERIAL PRIMARY KEY, user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+	id SERIAL PRIMARY KEY, 
+	user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
 	video_id INTEGER REFERENCES videos(id) ON DELETE CASCADE,
-	content TEXT NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
+	content TEXT NOT NULL, 
+	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`)
 	if err != nil {
 		log.Printf("Error creating comments table: %v", err)
 	}
@@ -206,7 +221,8 @@ func createTables() {
 	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS video_likes (
 	user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
 	video_id INTEGER REFERENCES videos(id) ON DELETE CASCADE,
-	like_type INTEGER NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	like_type INTEGER NOT NULL, 
+	created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 	PRIMARY KEY (user_id, video_id))`)
 	if err != nil {
 		log.Printf("Error creating video_likes table: %v", err)
@@ -281,10 +297,15 @@ func getMe(c *gin.Context) {
 	err := db.QueryRow(`SELECT u.id, u.username, u.email, u.avatar,
 		(SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = u.id),
 		(SELECT COALESCE(SUM(v.views), 0) FROM videos v WHERE v.user_id = u.id),
-		(SELECT COUNT(*) FROM videos WHERE user_id = u.id), u.description, u.created_at
-		FROM users u WHERE u.id = $1`, userID).Scan(&user.ID, &user.Username, &user.Email, &user.Avatar,
-		&user.Subscribers, &user.TotalViews, &user.TotalVideos, &user.Description, &user.JoinedDate)
+		(SELECT COUNT(*) FROM videos WHERE user_id = u.id), 
+		COALESCE(u.description, '') as description, 
+		u.created_at
+		FROM users u WHERE u.id = $1`, userID).Scan(
+		&user.ID, &user.Username, &user.Email, &user.Avatar,
+		&user.Subscribers, &user.TotalViews, &user.TotalVideos,
+		&user.Description, &user.JoinedDate)
 	if err != nil {
+		log.Printf("getMe error: %v", err)
 		c.JSON(http.StatusNotFound, gin.H{"error": "Пользователь не найден"})
 		return
 	}
@@ -471,17 +492,33 @@ func fetchTags(videoID int) ([]string, error) {
 
 func getUserProfile(c *gin.Context) {
 	userID := c.Param("id")
+
+	// Логируем для отладки
+	log.Printf("getUserProfile: userID=%s", userID)
+
 	var profile UserProfile
-	err := db.QueryRow(`SELECT u.id, u.username, u.email, u.avatar,
-		(SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = u.id),
-		(SELECT COALESCE(SUM(v.views), 0) FROM videos v WHERE v.user_id = u.id),
-		(SELECT COUNT(*) FROM videos WHERE user_id = u.id), u.description, u.created_at
-		FROM users u WHERE u.id = $1`, userID).Scan(&profile.ID, &profile.Username, &profile.Email, &profile.Avatar,
-		&profile.Subscribers, &profile.TotalViews, &profile.TotalVideos, &profile.Description, &profile.JoinedDate)
+
+	// Запрос с явным приведением типов
+	err := db.QueryRow(`SELECT id, username, email, COALESCE(avatar, '/avatars/default.jpg'), 
+		COALESCE(description, ''), created_at 
+		FROM users WHERE id = $1`, userID).Scan(
+		&profile.ID, &profile.Username, &profile.Email, &profile.Avatar,
+		&profile.Description, &profile.JoinedDate)
+
 	if err != nil {
+		log.Printf("DB error: %v", err)
 		c.JSON(http.StatusNotFound, gin.H{"error": "User not found"})
 		return
 	}
+
+	// Статистика — отдельные запросы
+	db.QueryRow(`SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = $1`, userID).Scan(&profile.Subscribers)
+	db.QueryRow(`SELECT COALESCE(SUM(views), 0) FROM videos WHERE user_id = $1`, userID).Scan(&profile.TotalViews)
+	db.QueryRow(`SELECT COUNT(*) FROM videos WHERE user_id = $1`, userID).Scan(&profile.TotalVideos)
+
+	log.Printf("Profile: id=%d, username=%s, videos=%d, views=%d, subs=%d",
+		profile.ID, profile.Username, profile.TotalVideos, profile.TotalViews, profile.Subscribers)
+
 	c.JSON(http.StatusOK, profile)
 }
 
@@ -683,7 +720,16 @@ func addComment(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка добавления комментария"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"id": commentID, "user_id": userID, "username": username, "content": input.Content, "message": "Комментарий добавлен"})
+
+	// Возвращаем полный объект комментария
+	c.JSON(http.StatusOK, gin.H{
+		"id":         commentID,
+		"user_id":    userID,
+		"username":   username,
+		"content":    input.Content,
+		"created_at": time.Now().Format("2006-01-02T15:04:05Z"),
+		"message":    "Комментарий добавлен",
+	})
 }
 
 func deleteComment(c *gin.Context) {
@@ -752,28 +798,50 @@ func updateVideo(c *gin.Context) {
 
 func toggleSubscribe(c *gin.Context) {
 	userID := c.GetInt("user_id")
-	var input struct{ AuthorID int }
+
+	var input struct {
+		AuthorID int `json:"author_id"`
+	}
+
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
 		return
 	}
+
 	if userID == input.AuthorID {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Нельзя подписаться на себя"})
 		return
 	}
+
+	// Проверяем, существует ли автор
 	var exists int
-	db.QueryRow("SELECT COUNT(*) FROM users WHERE id = $1", input.AuthorID).Scan(&exists)
-	if exists == 0 {
+	err := db.QueryRow("SELECT COUNT(*) FROM users WHERE id = $1", input.AuthorID).Scan(&exists)
+	if err != nil || exists == 0 {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Пользователь не найден"})
 		return
 	}
+
+	// Проверяем, подписан ли уже
 	var subscribed bool
-	db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID).Scan(&subscribed)
+	err = db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID).Scan(&subscribed)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка базы данных"})
+		return
+	}
+
 	if subscribed {
-		db.Exec("DELETE FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID)
+		_, err = db.Exec("DELETE FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка отписки"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"subscribed": false, "message": "Вы отписались"})
 	} else {
-		db.Exec("INSERT INTO subscriptions (subscriber_id, subscribed_to) VALUES ($1, $2)", userID, input.AuthorID)
+		_, err = db.Exec("INSERT INTO subscriptions (subscriber_id, subscribed_to) VALUES ($1, $2)", userID, input.AuthorID)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Ошибка подписки"})
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{"subscribed": true, "message": "Вы подписались"})
 	}
 }

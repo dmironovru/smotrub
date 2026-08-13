@@ -5,67 +5,61 @@ import { useRouter } from 'next/navigation'
 
 interface Props {
   authorId: number
-  currentUserId?: number
+  currentUserId?: number | null
+  initialSubscribed?: boolean
+  initialSubscribersCount?: number
 }
 
-export default function SubscribeButton({ authorId, currentUserId }: Props) {
+export default function SubscribeButton({ 
+  authorId,
+  currentUserId,
+  initialSubscribed = false, 
+  initialSubscribersCount = 0 
+}: Props) {
   const router = useRouter()
-  const [subscribed, setSubscribed] = useState(false)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
+  const [subscribed, setSubscribed] = useState(initialSubscribed)
+  const [subscribersCount, setSubscribersCount] = useState(initialSubscribersCount)
+  const [loading, setLoading] = useState(false)
 
+  // ✅ Все хуки вызываются ДО проверки
   useEffect(() => {
     const checkSubscription = async () => {
-      if (!currentUserId || currentUserId === authorId) {
-        setLoading(false)
-        return
-      }
-
       const token = localStorage.getItem('token')
-      if (!token) {
-        setLoading(false)
-        return
-      }
+      if (!token || !authorId) return
 
       try {
         const res = await fetch(`http://localhost:8080/api/users/${authorId}/check-subscription`, {
           headers: { 'Authorization': `Bearer ${token}` }
         })
 
-        // Если 404 — роут не найден (бэкенд ещё не готов)
         if (res.status === 404) {
-          console.warn('Subscribe API not ready yet')
-          setLoading(false)
+          console.warn('Check subscription API not found')
           return
         }
 
-        // Если не 200 — другая ошибка
         if (!res.ok) {
           throw new Error(`HTTP ${res.status}`)
         }
 
         const data = await res.json()
         setSubscribed(data.subscribed)
-      } catch (err: any) {
+      } catch (err) {
         console.error('Check subscription error:', err)
-        setError(err.message)
-      } finally {
-        setLoading(false)
       }
     }
 
     checkSubscription()
-  }, [authorId, currentUserId])
+  }, [authorId])
 
   const handleSubscribe = async () => {
-    if (!currentUserId) {
-      router.push('/login?redirect=' + window.location.pathname)
-      return
-    }
-
     const token = localStorage.getItem('token')
     if (!token) {
       router.push('/login')
+      return
+    }
+
+    if (!authorId) {
+      alert('Ошибка: автор не найден')
       return
     }
 
@@ -83,21 +77,30 @@ export default function SubscribeButton({ authorId, currentUserId }: Props) {
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || 'Ошибка подписки')
+        throw new Error(data.error || `Ошибка ${res.status}`)
       }
 
       const data = await res.json()
       setSubscribed(data.subscribed)
+      setSubscribersCount(prev => data.subscribed ? prev + 1 : Math.max(0, prev - 1))
     } catch (err: any) {
       console.error('Subscribe error:', err)
-      alert(err.message)
+      if (!err.message.includes('себя')) {
+        alert(err.message || 'Ошибка подписки')
+      }
     } finally {
       setLoading(false)
     }
   }
 
-  // Если это профиль автора — не показываем кнопку
-  if (!currentUserId || currentUserId === authorId) {
+  const formatSubscribers = (count: number): string => {
+    if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`
+    if (count >= 1000) return `${(count / 1000).toFixed(1)}K`
+    return count.toString()
+  }
+
+  // ✅ Проверка ПОСЛЕ хуков, ПЕРЕД рендером
+  if (currentUserId === authorId) {
     return null
   }
 
@@ -105,13 +108,13 @@ export default function SubscribeButton({ authorId, currentUserId }: Props) {
     <button
       onClick={handleSubscribe}
       disabled={loading}
-      className={`px-6 py-2 rounded-full font-semibold transition-colors ${
+      className={`px-4 py-1.5 rounded-full font-semibold text-sm transition-all ${
         subscribed
-          ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
-          : 'bg-[#FF6B6B] text-white hover:bg-[#FF5252]'
-      } disabled:opacity-50`}
+          ? 'bg-[#F5F5F5] text-[#1A1A1A] border border-[#E0E0E0] hover:bg-[#E0E0E0]'
+          : 'bg-[#FF6B6B] text-white hover:bg-[#FF5252] glow-coral'
+      } disabled:opacity-50 disabled:cursor-not-allowed`}
     >
-      {loading ? '...' : subscribed ? '✓ Подписан' : 'Подписаться'}
+      {loading ? '...' : subscribed ? `✓ ${formatSubscribers(subscribersCount)}` : `Подписаться ${subscribersCount > 0 ? formatSubscribers(subscribersCount) : ''}`}
     </button>
   )
 }
