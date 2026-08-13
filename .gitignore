@@ -3,3 +3,10 @@ storage/
 backend/storage/
 frontend/storage/
 
+
+# Environment files
+backend/.env
+frontend/.env.local
+*.env
+*.env.*
+!.env.example
