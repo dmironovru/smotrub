@@ -3,7 +3,6 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import Header from '@/components/Header'
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -59,7 +58,6 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
-      <Header />
       <main className="pt-20 px-4">
         <div className="max-w-md mx-auto">
           <div className="bg-white rounded-2xl shadow-soft border border-[#E0E0E0] p-8">

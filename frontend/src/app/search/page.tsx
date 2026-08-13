@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
-import Header from '@/components/Header'
 import VideoCard from '@/components/VideoCard'
 
 interface Video {
@@ -48,7 +47,6 @@ export default function SearchPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
-      <Header />
       <main className="pt-20 px-4">
         {query && (
           <div className="mb-6">

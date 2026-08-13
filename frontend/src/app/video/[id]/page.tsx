@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { useParams, useRouter } from 'next/navigation'
-import Header from '@/components/Header'
 import VideoPlayer from '@/components/VideoPlayer'
 import VideoInfo from '@/components/VideoInfo'
 import CommentsList from '@/components/CommentsList'
@@ -66,7 +65,6 @@ export default function VideoPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
-        <Header />
         <div className="flex justify-center items-center h-screen">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#FF6B6B]" />
         </div>
@@ -77,7 +75,6 @@ export default function VideoPage() {
   if (!video) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
-        <Header />
         <div className="flex flex-col items-center justify-center h-screen">
           <p className="text-gray-500 text-lg">Видео не найдено</p>
           <button
@@ -95,7 +92,6 @@ export default function VideoPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
-      <Header />
       <main className="pt-20 px-4 max-w-7xl mx-auto">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2">

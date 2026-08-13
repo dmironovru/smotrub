@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -346,6 +347,36 @@ func generateToken(userID int, username string) (string, error) {
 	return token.SignedString(jwtSecret)
 }
 
+// getVideoDuration возвращает реальную длительность видео в секундах
+func getVideoDuration(filePath string) (int, error) {
+	log.Printf("getVideoDuration: checking file: %s", filePath)
+
+	// Проверяем, существует ли файл
+	if _, err := os.Stat(filePath); os.IsNotExist(err) {
+		log.Printf("File does not exist: %s", filePath)
+		return 60, err
+	}
+
+	cmd := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", filePath)
+	output, err := cmd.Output()
+	if err != nil {
+		log.Printf("ffprobe error: %v", err)
+		return 60, err
+	}
+	durationStr := strings.TrimSpace(string(output))
+	log.Printf("ffprobe duration raw: '%s'", durationStr)
+	if durationStr == "" {
+		log.Printf("ffprobe returned empty duration, using default 60")
+		return 60, nil
+	}
+	durationFloat, err := strconv.ParseFloat(durationStr, 64)
+	if err != nil {
+		log.Printf("ffprobe parse error: %v, using default 60", err)
+		return 60, err
+	}
+	return int(durationFloat), nil
+}
+
 func uploadVideo(c *gin.Context) {
 	file, header, err := c.Request.FormFile("video")
 	if err != nil {
@@ -399,10 +430,18 @@ func uploadVideo(c *gin.Context) {
 	}
 	thumbnailPath := "/thumbnails/" + thumbnailName
 
-	duration := 60
-	if isShort {
-		duration = 45
+	// Получаем реальную длительность видео через ffprobe
+	duration, err := getVideoDuration(filePath)
+	log.Printf("DEBUG: getVideoDuration returned: duration=%d, err=%v", duration, err)
+	if err != nil {
+		log.Printf("Warning: failed to get video duration: %v, using default 60", err)
+		duration = 60
 	}
+	// Для шортсов ограничиваем длительность 60 секундами
+	if isShort && duration > 60 {
+		duration = 60
+	}
+	log.Printf("DEBUG: final duration to save: %d", duration)
 
 	var videoID int
 	err = db.QueryRow(`INSERT INTO videos (user_id, title, description, file_path, thumbnail_path, duration, views, likes, dislikes, is_short)
@@ -542,7 +581,7 @@ func getUserVideos(c *gin.Context) {
 	c.JSON(http.StatusOK, videos)
 }
 
-func getRecommendations(c *gin.Context) {
+ffunc getRecommendations(c *gin.Context) {
 	tags := c.Query("tags")
 	if tags == "" {
 		videos, _ := fetchVideos("FALSE")
@@ -552,18 +591,39 @@ func getRecommendations(c *gin.Context) {
 		c.JSON(http.StatusOK, videos)
 		return
 	}
-	rows, _ := db.Query(`SELECT DISTINCT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
-		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
-		FROM videos v JOIN users u ON v.user_id = u.id JOIN video_tags vt ON v.id = vt.video_id JOIN tags t ON vt.tag_id = t.id
-		WHERE t.name = ANY(string_to_array($1, ',')) ORDER BY v.likes DESC LIMIT 10`, tags)
+
+	query := `
+		SELECT DISTINCT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
+			v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
+		FROM videos v
+		JOIN users u ON v.user_id = u.id
+		JOIN video_tags vt ON v.id = vt.video_id
+		JOIN tags t ON vt.tag_id = t.id
+		WHERE t.name = ANY(string_to_array($1, ','))
+			AND v.is_short = false
+		ORDER BY v.likes DESC
+		LIMIT 10
+	`
+
+	rows, err := db.Query(query, tags)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 	defer rows.Close()
+
 	var videos []Video
 	for rows.Next() {
 		var v Video
-		rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description, &v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
+		err := rows.Scan(&v.ID, &v.UserID, &v.Username, &v.Title, &v.Description, &v.FilePath, &v.Thumbnail, &v.Duration, &v.Views, &v.Likes, &v.Dislikes, &v.IsShort)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+			return
+		}
 		v.Tags, _ = fetchTags(v.ID)
 		videos = append(videos, v)
 	}
+
 	c.JSON(http.StatusOK, videos)
 }
 

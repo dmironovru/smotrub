@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import Header from '@/components/Header'
 import VideoCard from '@/components/VideoCard'
 import ShortCard from '@/components/ShortCard'
 
@@ -54,7 +53,6 @@ export default function HomePage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-[#FAFAFA]">
-        <Header />
         <div className="flex justify-center items-center h-screen">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#FF6B6B]"></div>
         </div>
@@ -64,7 +62,6 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA]">
-      <Header />
       <main className="pt-20 px-4">
         <div className="max-w-7xl mx-auto">
           {/* Shorts секция — 1 ряд, адаптивно */}

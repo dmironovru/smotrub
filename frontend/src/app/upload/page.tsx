@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import Header from '@/components/Header'
 
 export default function UploadPage() {
   const router = useRouter()
@@ -33,7 +32,6 @@ export default function UploadPage() {
   if (!isAuthorized) {
     return (
       <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
-        <Header />
         <div className="flex flex-col items-center justify-center h-screen">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#FF6B6B] mb-4"></div>
           <p className="text-gray-500">Проверка авторизации...</p>
@@ -109,7 +107,6 @@ export default function UploadPage() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
-      <Header />
       <main className="pt-20 px-4">
         <div className="max-w-2xl mx-auto">
           <h1 className="text-2xl font-bold mb-6 text-[#1A1A1A]">Загрузка видео</h1>
