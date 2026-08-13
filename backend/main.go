@@ -150,6 +150,9 @@ func main() {
 	r.GET("/api/users/:id/check-subscription", authMiddleware(), checkSubscription)
 	r.GET("/api/feed", authMiddleware(), getFeed)
 
+	// New route: get user's subscriptions (who they follow)
+	r.GET("/api/users/:id/subscriptions", authMiddleware(), getUserSubscriptions)
+
 	log.Println("Server starting on :8080")
 	r.Run(":8080")
 }
@@ -351,7 +354,6 @@ func generateToken(userID int, username string) (string, error) {
 func getVideoDuration(filePath string) (int, error) {
 	log.Printf("getVideoDuration: checking file: %s", filePath)
 
-	// Проверяем, существует ли файл
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		log.Printf("File does not exist: %s", filePath)
 		return 60, err
@@ -419,9 +421,9 @@ func uploadVideo(c *gin.Context) {
 
 	var scale string
 	if isShort {
-		scale = "360:640" // вертикальная обложка для shorts
+		scale = "360:640"
 	} else {
-		scale = "640:360" // горизонтальная для обычных видео
+		scale = "640:360"
 	}
 
 	cmd := exec.Command("ffmpeg", "-i", filePath, "-ss", "00:00:02", "-vframes", "1", "-vf", "scale="+scale, "-y", thumbnailFilePath)
@@ -430,14 +432,12 @@ func uploadVideo(c *gin.Context) {
 	}
 	thumbnailPath := "/thumbnails/" + thumbnailName
 
-	// Получаем реальную длительность видео через ffprobe
 	duration, err := getVideoDuration(filePath)
 	log.Printf("DEBUG: getVideoDuration returned: duration=%d, err=%v", duration, err)
 	if err != nil {
 		log.Printf("Warning: failed to get video duration: %v, using default 60", err)
 		duration = 60
 	}
-	// Для шортсов ограничиваем длительность 60 секундами
 	if isShort && duration > 60 {
 		duration = 60
 	}
@@ -531,13 +531,10 @@ func fetchTags(videoID int) ([]string, error) {
 
 func getUserProfile(c *gin.Context) {
 	userID := c.Param("id")
-
-	// Логируем для отладки
 	log.Printf("getUserProfile: userID=%s", userID)
 
 	var profile UserProfile
 
-	// Запрос с явным приведением типов
 	err := db.QueryRow(`SELECT id, username, email, COALESCE(avatar, '/avatars/default.jpg'), 
 		COALESCE(description, ''), created_at 
 		FROM users WHERE id = $1`, userID).Scan(
@@ -550,7 +547,6 @@ func getUserProfile(c *gin.Context) {
 		return
 	}
 
-	// Статистика — отдельные запросы
 	db.QueryRow(`SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = $1`, userID).Scan(&profile.Subscribers)
 	db.QueryRow(`SELECT COALESCE(SUM(views), 0) FROM videos WHERE user_id = $1`, userID).Scan(&profile.TotalViews)
 	db.QueryRow(`SELECT COUNT(*) FROM videos WHERE user_id = $1`, userID).Scan(&profile.TotalVideos)
@@ -581,7 +577,7 @@ func getUserVideos(c *gin.Context) {
 	c.JSON(http.StatusOK, videos)
 }
 
-ffunc getRecommendations(c *gin.Context) {
+func getRecommendations(c *gin.Context) {
 	tags := c.Query("tags")
 	if tags == "" {
 		videos, _ := fetchVideos("FALSE")
@@ -633,9 +629,13 @@ func searchVideos(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Query required"})
 		return
 	}
-	rows, _ := db.Query(`SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
+	rows, err := db.Query(`SELECT v.id, v.user_id, u.username, v.title, v.description, v.file_path,
 		v.thumbnail_path, v.duration, v.views, v.likes, v.dislikes, v.is_short
 		FROM videos v JOIN users u ON v.user_id = u.id WHERE v.title ILIKE $1 ORDER BY v.views DESC LIMIT 20`, "%"+q+"%")
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 	defer rows.Close()
 	var videos []Video
 	for rows.Next() {
@@ -781,7 +781,6 @@ func addComment(c *gin.Context) {
 		return
 	}
 
-	// Возвращаем полный объект комментария
 	c.JSON(http.StatusOK, gin.H{
 		"id":         commentID,
 		"user_id":    userID,
@@ -873,7 +872,6 @@ func toggleSubscribe(c *gin.Context) {
 		return
 	}
 
-	// Проверяем, существует ли автор
 	var exists int
 	err := db.QueryRow("SELECT COUNT(*) FROM users WHERE id = $1", input.AuthorID).Scan(&exists)
 	if err != nil || exists == 0 {
@@ -881,7 +879,6 @@ func toggleSubscribe(c *gin.Context) {
 		return
 	}
 
-	// Проверяем, подписан ли уже
 	var subscribed bool
 	err = db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, input.AuthorID).Scan(&subscribed)
 	if err != nil {
@@ -931,8 +928,18 @@ func getSubscribers(c *gin.Context) {
 func checkSubscription(c *gin.Context) {
 	userID := c.GetInt("user_id")
 	authorID := c.Param("id")
+
+	log.Printf("checkSubscription: userID=%d, authorID=%s", userID, authorID)
+
 	var subscribed bool
-	db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, authorID).Scan(&subscribed)
+	err := db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, authorID).Scan(&subscribed)
+	if err != nil {
+		log.Printf("checkSubscription error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+
+	log.Printf("checkSubscription result: subscribed=%v", subscribed)
 	c.JSON(http.StatusOK, gin.H{"subscribed": subscribed})
 }
 
@@ -955,4 +962,43 @@ func getFeed(c *gin.Context) {
 		videos = append(videos, v)
 	}
 	c.JSON(http.StatusOK, videos)
+}
+
+// getUserSubscriptions возвращает список каналов, на которые подписан пользователь
+func getUserSubscriptions(c *gin.Context) {
+	userID := c.Param("id")
+
+	rows, err := db.Query(`
+		SELECT u.id, u.username, COALESCE(u.avatar, '/avatars/default.jpg') as avatar
+		FROM users u
+		JOIN subscriptions s ON u.id = s.subscribed_to
+		WHERE s.subscriber_id = $1
+		ORDER BY s.created_at DESC
+	`, userID)
+
+	if err != nil {
+		log.Printf("getUserSubscriptions error: %v", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
+	defer rows.Close()
+
+	type Subscription struct {
+		ID       int    `json:"id"`
+		Username string `json:"username"`
+		Avatar   string `json:"avatar"`
+	}
+
+	var subscriptions []Subscription
+	for rows.Next() {
+		var sub Subscription
+		err := rows.Scan(&sub.ID, &sub.Username, &sub.Avatar)
+		if err != nil {
+			log.Printf("getUserSubscriptions scan error: %v", err)
+			continue
+		}
+		subscriptions = append(subscriptions, sub)
+	}
+
+	c.JSON(http.StatusOK, subscriptions)
 }

@@ -9,7 +9,7 @@ interface SidebarProps {
   onClose?: () => void
 }
 
-interface Subscriber {
+interface Subscription {
   id: number
   username: string
   avatar: string
@@ -17,48 +17,61 @@ interface Subscriber {
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname()
-  const [subscriptions, setSubscriptions] = useState<Subscriber[]>([])
+  const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    const fetchSubscriptions = async () => {
-      const token = localStorage.getItem('token')
-      if (!token) {
-        setLoading(false)
-        return
-      }
-
-      try {
-        // Получаем текущего пользователя
-        const userRes = await fetch('http://localhost:8080/api/auth/me', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
-
-        if (!userRes.ok) {
-          setLoading(false)
-          return
-        }
-
-        const user = await userRes.json()
-        
-        // Получаем подписки пользователя
-        const subsRes = await fetch(`http://localhost:8080/api/users/${user.id}/subscribers`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
-
-        if (subsRes.ok) {
-          const data = await subsRes.json()
-          setSubscriptions(Array.isArray(data) ? data : [])
-        }
-      } catch (err) {
-        console.error('Error fetching subscriptions:', err)
-        setSubscriptions([])
-      } finally {
-        setLoading(false)
-      }
+  const fetchSubscriptions = async () => {
+    const token = localStorage.getItem('token')
+    const userStr = localStorage.getItem('user')
+    
+    if (!token || !userStr) {
+      setLoading(false)
+      return
     }
 
+    try {
+      // ✅ Получаем user.id из localStorage
+      const user = JSON.parse(userStr)
+      const userId = user.id
+
+      console.log('📋 Sidebar: fetching subscriptions for user:', userId)
+
+      const subsRes = await fetch(`http://localhost:8080/api/users/${userId}/subscriptions`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+
+      if (subsRes.ok) {
+        const data = await subsRes.json()
+        console.log('📋 Sidebar: subscriptions loaded:', data)
+        setSubscriptions(Array.isArray(data) ? data : [])
+      } else {
+        console.warn('📋 Sidebar: subscriptions API returned:', subsRes.status)
+        setSubscriptions([])
+      }
+    } catch (err) {
+      console.error('📋 Sidebar: error fetching subscriptions:', err)
+      setSubscriptions([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // Загружаем подписки при первом рендере
+  useEffect(() => {
     fetchSubscriptions()
+  }, [])
+
+  // Подписываемся на событие обновления подписок
+  useEffect(() => {
+    const handleSubscriptionUpdate = () => {
+      console.log('📋 Sidebar: subscription-updated event received!')
+      fetchSubscriptions()
+    }
+
+    window.addEventListener('subscription-updated', handleSubscriptionUpdate)
+    return () => {
+      window.removeEventListener('subscription-updated', handleSubscriptionUpdate)
+    }
   }, [])
 
   const menuItems = [

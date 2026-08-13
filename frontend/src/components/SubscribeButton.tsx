@@ -8,20 +8,21 @@ interface Props {
   currentUserId?: number | null
   initialSubscribed?: boolean
   initialSubscribersCount?: number
+  onSubscriptionChange?: () => void
 }
 
-export default function SubscribeButton({ 
+export default function SubscribeButton({
   authorId,
   currentUserId,
-  initialSubscribed = false, 
-  initialSubscribersCount = 0 
+  initialSubscribed = false,
+  initialSubscribersCount = 0,
+  onSubscriptionChange
 }: Props) {
   const router = useRouter()
   const [subscribed, setSubscribed] = useState(initialSubscribed)
   const [subscribersCount, setSubscribersCount] = useState(initialSubscribersCount)
   const [loading, setLoading] = useState(false)
 
-  // ✅ Все хуки вызываются ДО проверки
   useEffect(() => {
     const checkSubscription = async () => {
       const token = localStorage.getItem('token')
@@ -83,6 +84,15 @@ export default function SubscribeButton({
       const data = await res.json()
       setSubscribed(data.subscribed)
       setSubscribersCount(prev => data.subscribed ? prev + 1 : Math.max(0, prev - 1))
+
+      // Вызываем callback, если передан
+      if (onSubscriptionChange) {
+        onSubscriptionChange()
+      }
+
+      // Отправляем событие для обновления боковой панели
+      console.log('🔔 SubscribeButton: dispatching subscription-updated event')
+      window.dispatchEvent(new CustomEvent('subscription-updated'))
     } catch (err: any) {
       console.error('Subscribe error:', err)
       if (!err.message.includes('себя')) {
@@ -99,7 +109,6 @@ export default function SubscribeButton({
     return count.toString()
   }
 
-  // ✅ Проверка ПОСЛЕ хуков, ПЕРЕД рендером
   if (currentUserId === authorId) {
     return null
   }
@@ -114,7 +123,7 @@ export default function SubscribeButton({
           : 'bg-[#FF6B6B] text-white hover:bg-[#FF5252] glow-coral'
       } disabled:opacity-50 disabled:cursor-not-allowed`}
     >
-      {loading ? '...' : subscribed ? `✓ ${formatSubscribers(subscribersCount)}` : `Подписаться ${subscribersCount > 0 ? formatSubscribers(subscribersCount) : ''}`}
+      {loading ? '...' : subscribed ? 'Вы подписаны' : `Подписаться ${subscribersCount > 0 ? formatSubscribers(subscribersCount) : ''}`}
     </button>
   )
 }

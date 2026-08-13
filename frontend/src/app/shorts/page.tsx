@@ -3,6 +3,7 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import ShortsActions from '@/components/ShortsActions'
+import SubscribeButton from '@/components/SubscribeButton'
 
 interface Video {
   id: number
@@ -24,11 +25,23 @@ export default function ShortsPage() {
   const [shorts, setShorts] = useState<Video[]>([])
   const [loading, setLoading] = useState(true)
   const [currentIndex, setCurrentIndex] = useState(0)
-  const [isMuted, setIsMuted] = useState(true) // Начинаем с mute
+  const [isMuted, setIsMuted] = useState(true)
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([])
+  const [subscribersCount, setSubscribersCount] = useState(0)
 
   useEffect(() => {
+    const userStr = localStorage.getItem('user')
+    if (userStr) {
+      try {
+        const user = JSON.parse(userStr)
+        setCurrentUserId(user.id)
+      } catch {
+        setCurrentUserId(null)
+      }
+    }
+
     fetch('http://localhost:8080/api/videos/shorts')
       .then(res => res.json())
       .then(data => {
@@ -43,6 +56,18 @@ export default function ShortsPage() {
       })
   }, [])
 
+  // Получаем количество подписчиков для текущего автора
+  useEffect(() => {
+    if (shorts.length > 0 && shorts[currentIndex]) {
+      fetch(`http://localhost:8080/api/users/${shorts[currentIndex].user_id}`)
+        .then(res => res.json())
+        .then(data => {
+          setSubscribersCount(data.subscribers || 0)
+        })
+        .catch(err => console.error('Error fetching subscribers:', err))
+    }
+  }, [currentIndex, shorts])
+
   const handleVideoEnd = useCallback((index: number) => {
     if (index < shorts.length - 1) {
       setCurrentIndex(index + 1)
@@ -56,7 +81,7 @@ export default function ShortsPage() {
     if (containerRef.current) {
       const containerTop = containerRef.current.getBoundingClientRect().top
       const itemHeight = window.innerHeight - 64
-      
+
       const children = Array.from(containerRef.current.children)
       for (let i = 0; i < children.length; i++) {
         const childTop = children[i].getBoundingClientRect().top - containerTop
@@ -81,12 +106,10 @@ export default function ShortsPage() {
   useEffect(() => {
     const currentVideo = videoRefs.current[currentIndex]
     if (currentVideo) {
-      // Пытаемся воспроизвести (с обработкой ошибки)
       currentVideo.play()
         .then(() => console.log('Playing:', currentIndex))
         .catch(err => {
           console.log('Autoplay prevented (expected):', err.message)
-          // Видео готово к воспроизведению, ждём клика пользователя
         })
     }
   }, [currentIndex])
@@ -108,6 +131,18 @@ export default function ShortsPage() {
     return () => window.removeEventListener('wheel', handleWheel)
   }, [currentIndex, shorts.length])
 
+  const handleSubscriptionChange = () => {
+    // Обновляем количество подписчиков после подписки/отписки
+    if (shorts[currentIndex]) {
+      fetch(`http://localhost:8080/api/users/${shorts[currentIndex].user_id}`)
+        .then(res => res.json())
+        .then(data => {
+          setSubscribersCount(data.subscribers || 0)
+        })
+        .catch(err => console.error('Error refreshing subscribers:', err))
+    }
+  }
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#000000] text-white">
@@ -126,7 +161,7 @@ export default function ShortsPage() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
           </svg>
           <p className="text-gray-400 text-lg">Нет Shorts</p>
-          <button 
+          <button
             onClick={() => router.push('/')}
             className="mt-4 px-6 py-3 bg-[#FF6B6B] text-white font-semibold rounded-xl hover:bg-[#FF5252]"
           >
@@ -137,10 +172,12 @@ export default function ShortsPage() {
     )
   }
 
+  const currentShort = shorts[currentIndex]
+
   return (
     <div className="min-h-screen bg-[#000000] text-white">
       <main className="fixed top-16 left-0 right-0 bottom-0 overflow-hidden">
-        <div 
+        <div
           ref={containerRef}
           className="h-full overflow-y-scroll snap-y snap-mandatory scroll-smooth"
           onScroll={handleScroll}
@@ -157,7 +194,7 @@ export default function ShortsPage() {
                 className="h-full w-auto max-w-full object-contain"
                 loop
                 playsInline
-                muted={isMuted} // Mute для автоплея
+                muted={isMuted}
                 onClick={() => {
                   const video = videoRefs.current[index]
                   if (video) {
@@ -170,7 +207,6 @@ export default function ShortsPage() {
                 }}
                 onEnded={() => handleVideoEnd(index)}
                 onLoadedMetadata={() => {
-                  // После первого взаимодействия пользователя — включаем звук
                   const handleFirstInteraction = () => {
                     setIsMuted(false)
                     videoRefs.current[currentIndex]?.play().catch(err => console.log('Play error:', err))
@@ -210,26 +246,28 @@ export default function ShortsPage() {
               <div className="absolute bottom-0 left-0 right-0 p-6 bg-gradient-to-t from-black/80 to-transparent pointer-events-none">
                 <div className="max-w-md ml-auto">
                   <div className="flex items-center gap-3 mb-4 pointer-events-auto">
-                    <div 
+                    <div
                       onClick={() => router.push(`/profile/${short.user_id}`)}
                       className="w-12 h-12 bg-gradient-to-br from-[#FF6B6B] to-[#FF5252] rounded-full flex items-center justify-center text-white font-bold cursor-pointer"
                     >
                       {short.username ? short.username[0].toUpperCase() : '?'}
                     </div>
-                    <span 
+                    <span
                       className="text-white font-semibold text-lg cursor-pointer hover:underline"
                       onClick={() => router.push(`/profile/${short.user_id}`)}
                     >
                       @{short.username || 'Unknown'}
                     </span>
-                    <button 
-                      className="px-4 py-1.5 bg-[#FF6B6B] text-white text-sm font-semibold rounded-full hover:bg-[#FF5252]"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                      }}
-                    >
-                      Подписаться
-                    </button>
+                    {/* Заменяем обычную кнопку на SubscribeButton */}
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <SubscribeButton 
+                        authorId={short.user_id}
+                        currentUserId={currentUserId}
+                        initialSubscribed={false}
+                        initialSubscribersCount={index === currentIndex ? subscribersCount : 0}
+                        onSubscriptionChange={handleSubscriptionChange}
+                      />
+                    </div>
                   </div>
 
                   <h2 className="text-white text-xl font-bold mb-2">{short.title}</h2>
@@ -244,18 +282,18 @@ export default function ShortsPage() {
                   )}
 
                   {/* Кнопки действий */}
-<ShortsActions 
-  videoId={short.id} 
-  initialLikes={short.likes} 
-  initialDislikes={short.dislikes}
-/>
+                  <ShortsActions
+                    videoId={short.id}
+                    initialLikes={short.likes}
+                    initialDislikes={short.dislikes}
+                  />
                 </div>
               </div>
 
               {/* Индикатор прогресса */}
               <div className="absolute right-4 top-1/2 -translate-y-1/2 flex flex-col gap-2 z-20">
                 {shorts.map((_, i) => (
-                  <div 
+                  <div
                     key={i}
                     className={`w-1 rounded-full transition-all ${
                       i === currentIndex ? 'h-8 bg-white' : 'h-2 bg-white/40'

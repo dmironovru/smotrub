@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import LikeButton from './LikeButton'
 import ViewsTracker from './ViewsTracker'
@@ -32,7 +32,21 @@ export default function VideoInfo({ video }: Props) {
   const router = useRouter()
   const [currentViews, setCurrentViews] = useState(video.views)
   const [currentUserId, setCurrentUserId] = useState<number | null>(null)
+  const [subscribersCount, setSubscribersCount] = useState(0)
   const tags = video.tags || []
+
+  // Функция для получения количества подписчиков
+  const fetchSubscribersCount = useCallback(async () => {
+    try {
+      const res = await fetch(`http://localhost:8080/api/users/${video.user_id}`)
+      if (res.ok) {
+        const data = await res.json()
+        setSubscribersCount(data.subscribers || 0)
+      }
+    } catch (err) {
+      console.error('Error fetching subscribers:', err)
+    }
+  }, [video.user_id])
 
   useEffect(() => {
     const userStr = localStorage.getItem('user')
@@ -44,7 +58,10 @@ export default function VideoInfo({ video }: Props) {
         setCurrentUserId(null)
       }
     }
-  }, [])
+
+    // Получаем реальное количество подписчиков автора
+    fetchSubscribersCount()
+  }, [video.user_id, fetchSubscribersCount])
 
   const handleProfileClick = () => {
     router.push(`/profile/${video.user_id}`)
@@ -54,10 +71,14 @@ export default function VideoInfo({ video }: Props) {
     setCurrentViews(newViews)
   }
 
-  // Получаем первую букву username (защита от undefined)
   const getInitial = () => {
     if (!video.username) return '?'
     return video.username[0].toUpperCase()
+  }
+
+  // Обновляем количество подписчиков после подписки/отписки
+  const handleSubscriptionChange = () => {
+    fetchSubscribersCount()
   }
 
   return (
@@ -77,13 +98,14 @@ export default function VideoInfo({ video }: Props) {
             <button onClick={handleProfileClick} className="font-semibold text-[#1A1A1A] hover:text-[#FF6B6B] transition-colors text-left">
               {video.username || 'Unknown'}
             </button>
-            <p className="text-gray-500 text-xs">1.2K подписчиков</p>
+            <p className="text-gray-500 text-xs">{formatNumber(subscribersCount)} подписчиков</p>
           </div>
           <SubscribeButton 
             authorId={video.user_id}
             currentUserId={currentUserId}
             initialSubscribed={false}
-            initialSubscribersCount={1200}
+            initialSubscribersCount={subscribersCount}
+            onSubscriptionChange={handleSubscriptionChange}
           />
         </div>
 

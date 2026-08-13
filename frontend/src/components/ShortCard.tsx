@@ -1,6 +1,8 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import SubscribeButton from './SubscribeButton'
+import { useState, useEffect } from 'react'
 
 interface Video {
   id: number
@@ -24,13 +26,39 @@ interface Props {
 export default function ShortCard({ video }: Props) {
   const router = useRouter()
   const tags = video.tags || []
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
+  const [subscribersCount, setSubscribersCount] = useState(0)
+
+  useEffect(() => {
+    const userStr = localStorage.getItem('user')
+    if (userStr) {
+      try {
+        const user = JSON.parse(userStr)
+        setCurrentUserId(user.id)
+      } catch {
+        setCurrentUserId(null)
+      }
+    }
+
+    // Получаем количество подписчиков автора
+    fetchSubscribers()
+  }, [video.user_id])
+
+  const fetchSubscribers = async () => {
+    try {
+      const res = await fetch(`http://localhost:8080/api/users/${video.user_id}`)
+      if (res.ok) {
+        const data = await res.json()
+        setSubscribersCount(data.subscribers || 0)
+      }
+    } catch (err) {
+      console.error('Error fetching subscribers:', err)
+    }
+  }
 
   const handleClick = () => {
-  // Открываем ленту shorts, а не отдельную страницу видео
-  router.push('/shorts')
-  // ИЛИ если хочешь чтобы кликабельны были только кнопки:
-  // router.push(`/video/${video.id}`) ← удали эту строку
-}
+    router.push(`/video/${video.id}`)
+  }
 
   const formatDuration = (seconds: number): string => {
     const mins = Math.floor(seconds / 60)
@@ -39,6 +67,15 @@ export default function ShortCard({ video }: Props) {
   }
 
   const hasThumbnail = video.thumbnail && video.thumbnail.length > 0
+
+  const handleSubscriptionChange = () => {
+    fetchSubscribers()
+  }
+
+  // Останавливаем распространение клика на родительский элемент
+  const handleButtonClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+  }
 
   return (
     <div
@@ -93,6 +130,17 @@ export default function ShortCard({ video }: Props) {
           </div>
 
           <h3 className="text-sm font-semibold text-white line-clamp-2">{video.title || 'Без названия'}</h3>
+
+          {/* Кнопка подписки — с остановкой распространения клика */}
+          <div onClick={handleButtonClick} className="mt-1">
+            <SubscribeButton 
+              authorId={video.user_id}
+              currentUserId={currentUserId}
+              initialSubscribed={false}
+              initialSubscribersCount={subscribersCount}
+              onSubscriptionChange={handleSubscriptionChange}
+            />
+          </div>
 
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-2">
