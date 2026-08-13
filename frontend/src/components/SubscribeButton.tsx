@@ -7,7 +7,6 @@ interface Props {
   authorId: number
   currentUserId?: number | null
   initialSubscribed?: boolean
-  initialSubscribersCount?: number
   onSubscriptionChange?: () => void
 }
 
@@ -15,14 +14,13 @@ export default function SubscribeButton({
   authorId,
   currentUserId,
   initialSubscribed = false,
-  initialSubscribersCount = 0,
   onSubscriptionChange
 }: Props) {
   const router = useRouter()
   const [subscribed, setSubscribed] = useState(initialSubscribed)
-  const [subscribersCount, setSubscribersCount] = useState(initialSubscribersCount)
   const [loading, setLoading] = useState(false)
 
+  // Проверка статуса подписки при загрузке
   useEffect(() => {
     const checkSubscription = async () => {
       const token = localStorage.getItem('token')
@@ -33,19 +31,13 @@ export default function SubscribeButton({
           headers: { 'Authorization': `Bearer ${token}` }
         })
 
-        if (res.status === 404) {
-          console.warn('Check subscription API not found')
-          return
+        if (res.ok) {
+          const data = await res.json()
+          console.log('✅ SubscribeButton: check-subscription result:', data)
+          setSubscribed(data.subscribed)
         }
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`)
-        }
-
-        const data = await res.json()
-        setSubscribed(data.subscribed)
       } catch (err) {
-        console.error('Check subscription error:', err)
+        console.error('❌ SubscribeButton: check-subscription error:', err)
       }
     }
 
@@ -59,14 +51,11 @@ export default function SubscribeButton({
       return
     }
 
-    if (!authorId) {
-      alert('Ошибка: автор не найден')
-      return
-    }
-
     setLoading(true)
 
     try {
+      console.log('🔔 SubscribeButton: toggling subscription for author:', authorId)
+
       const res = await fetch('http://localhost:8080/api/subscribe', {
         method: 'POST',
         headers: {
@@ -76,37 +65,27 @@ export default function SubscribeButton({
         body: JSON.stringify({ author_id: authorId })
       })
 
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        throw new Error(data.error || `Ошибка ${res.status}`)
-      }
-
       const data = await res.json()
-      setSubscribed(data.subscribed)
-      setSubscribersCount(prev => data.subscribed ? prev + 1 : Math.max(0, prev - 1))
+      console.log('🔔 SubscribeButton: response:', data)
 
-      // Вызываем callback, если передан
-      if (onSubscriptionChange) {
-        onSubscriptionChange()
+      if (res.ok) {
+        setSubscribed(data.subscribed)
+        
+        if (onSubscriptionChange) {
+          onSubscriptionChange()
+        }
+        
+        // Отправляем событие для обновления сайдбара
+        console.log('🔔 SubscribeButton: dispatching subscription-updated event')
+        window.dispatchEvent(new CustomEvent('subscription-updated'))
+      } else {
+        alert(data.error || 'Ошибка подписки')
       }
-
-      // Отправляем событие для обновления боковой панели
-      console.log('🔔 SubscribeButton: dispatching subscription-updated event')
-      window.dispatchEvent(new CustomEvent('subscription-updated'))
-    } catch (err: any) {
-      console.error('Subscribe error:', err)
-      if (!err.message.includes('себя')) {
-        alert(err.message || 'Ошибка подписки')
-      }
+    } catch (err) {
+      console.error('❌ SubscribeButton: error:', err)
     } finally {
       setLoading(false)
     }
-  }
-
-  const formatSubscribers = (count: number): string => {
-    if (count >= 1000000) return `${(count / 1000000).toFixed(1)}M`
-    if (count >= 1000) return `${(count / 1000).toFixed(1)}K`
-    return count.toString()
   }
 
   if (currentUserId === authorId) {
@@ -123,7 +102,7 @@ export default function SubscribeButton({
           : 'bg-[#FF6B6B] text-white hover:bg-[#FF5252] glow-coral'
       } disabled:opacity-50 disabled:cursor-not-allowed`}
     >
-      {loading ? '...' : subscribed ? 'Вы подписаны' : `Подписаться ${subscribersCount > 0 ? formatSubscribers(subscribersCount) : ''}`}
+      {loading ? '...' : subscribed ? 'Вы подписаны' : 'Подписаться'}
     </button>
   )
 }

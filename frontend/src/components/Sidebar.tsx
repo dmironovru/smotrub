@@ -20,42 +20,82 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [loading, setLoading] = useState(true)
 
-  useEffect(() => {
-    const fetchSubscriptions = async () => {
-      const token = localStorage.getItem('token')
-      if (!token) {
-        setLoading(false)
-        return
-      }
-
-      try {
-        const userRes = await fetch('http://localhost:8080/api/auth/me', {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
-        if (!userRes.ok) {
-          setLoading(false)
-          return
-        }
-        const user = await userRes.json()
-
-        const subsRes = await fetch(`http://localhost:8080/api/users/${user.id}/subscriptions`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        })
-        if (subsRes.ok) {
-          const data = await subsRes.json()
-          setSubscriptions(Array.isArray(data) ? data : [])
-        }
-      } catch (err) {
-        console.error('Error fetching subscriptions:', err)
-      } finally {
-        setLoading(false)
-      }
+  const fetchSubscriptions = async () => {
+    console.log('📋 Sidebar: fetchSubscriptions STARTED')
+    const token = localStorage.getItem('token')
+    const userStr = localStorage.getItem('user')
+    
+    console.log('📋 Sidebar: token exists?', !!token)
+    console.log('📋 Sidebar: userStr exists?', !!userStr)
+    
+    if (!token || !userStr) {
+      console.log('📋 Sidebar: No token or user')
+      setSubscriptions([])
+      setLoading(false)
+      return
     }
 
+    try {
+      const user = JSON.parse(userStr)
+      const userId = user.id
+      console.log('📋 Sidebar: userId =', userId)
+
+      const subsRes = await fetch(`http://localhost:8080/api/users/${userId}/subscriptions`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      })
+
+      console.log('📋 Sidebar: API status =', subsRes.status)
+
+      if (subsRes.ok) {
+        const data = await subsRes.json()
+        console.log('📋 Sidebar: subscriptions loaded:', data)
+        setSubscriptions(Array.isArray(data) ? data : [])
+      } else {
+        console.warn('📋 Sidebar: API error', subsRes.status)
+        setSubscriptions([])
+      }
+    } catch (err) {
+      console.error('📋 Sidebar: error', err)
+      setSubscriptions([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  // При монтировании
+  useEffect(() => {
+    console.log('📋 Sidebar: initial useEffect')
     fetchSubscriptions()
   }, [])
 
-  // Меню без "Подписки" (она внизу)
+  // Слушаем событие изменения авторизации (вход/выход)
+  useEffect(() => {
+    console.log('📋 Sidebar: setting up auth-state-changed listener')
+    const handleAuthChange = () => {
+      console.log('📋 Sidebar: auth-state-changed event received!')
+      fetchSubscriptions()
+    }
+    window.addEventListener('auth-state-changed', handleAuthChange)
+    return () => {
+      console.log('📋 Sidebar: removing auth-state-changed listener')
+      window.removeEventListener('auth-state-changed', handleAuthChange)
+    }
+  }, [])
+
+  // Слушаем событие обновления подписок (после подписки/отписки)
+  useEffect(() => {
+    console.log('📋 Sidebar: setting up subscription-updated listener')
+    const handleSubscriptionUpdate = () => {
+      console.log('📋 Sidebar: subscription-updated event received!')
+      fetchSubscriptions()
+    }
+    window.addEventListener('subscription-updated', handleSubscriptionUpdate)
+    return () => {
+      console.log('📋 Sidebar: removing subscription-updated listener')
+      window.removeEventListener('subscription-updated', handleSubscriptionUpdate)
+    }
+  }, [])
+
   const menuItems = [
     { icon: '🏠', label: 'Главная', href: '/' },
     { icon: '🔥', label: 'Тренды', href: '/trending' },
@@ -95,7 +135,6 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
           )
         })}
 
-        {/* Раздел "Подписки" только здесь */}
         <div className="border-t border-[#E0E0E0] my-2 pt-2">
           <p className="text-xs text-gray-400 px-3 py-1 font-semibold uppercase tracking-wider">
             Подписки

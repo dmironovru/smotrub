@@ -34,7 +34,14 @@ export default function LoginPage() {
 
       // Сохраняем токен и пользователя
       localStorage.setItem('token', data.token)
-      localStorage.setItem('user', JSON.stringify({ id: data.id, username: data.username, email: data.email }))
+      localStorage.setItem('user', JSON.stringify({ 
+        id: data.id, 
+        username: data.username, 
+        email: data.email 
+      }))
+
+      // Отправляем событие для обновления сайдбара
+      window.dispatchEvent(new CustomEvent('auth-state-changed'))
 
       // Перенаправляем
       router.push(redirect)

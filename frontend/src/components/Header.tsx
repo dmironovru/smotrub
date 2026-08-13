@@ -9,10 +9,30 @@ export default function Header() {
   const [searchQuery, setSearchQuery] = useState('')
   const [user, setUser] = useState<{ id: number; username: string } | null>(null)
 
-  useEffect(() => {
+  const loadUser = () => {
     const userData = localStorage.getItem('user')
     if (userData) {
-      setUser(JSON.parse(userData))
+      try {
+        setUser(JSON.parse(userData))
+      } catch {
+        setUser(null)
+      }
+    } else {
+      setUser(null)
+    }
+  }
+
+  useEffect(() => {
+    loadUser()
+
+    // Слушаем событие изменения авторизации (вход/выход)
+    const handleAuthChange = () => {
+      console.log('📋 Header: auth-state-changed event received!')
+      loadUser()
+    }
+    window.addEventListener('auth-state-changed', handleAuthChange)
+    return () => {
+      window.removeEventListener('auth-state-changed', handleAuthChange)
     }
   }, [])
 
@@ -27,13 +47,15 @@ export default function Header() {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
     setUser(null)
+    window.dispatchEvent(new CustomEvent('auth-state-changed'))
     router.push('/')
+    window.location.reload()
   }
 
   return (
     <header className="fixed top-0 left-0 right-0 h-16 bg-[#FAFAFA] border-b border-[#E0E0E0] z-40">
       <div className="flex items-center justify-between h-full px-4">
-        {/* Левая часть: бургер + логотип */}
+        {/* Левая часть: логотип */}
         <div className="flex items-center gap-4">
           <Link href="/" className="flex items-center gap-2">
             <div className="w-10 h-10 bg-[#FF6B6B] rounded-xl flex items-center justify-center glow-coral">
