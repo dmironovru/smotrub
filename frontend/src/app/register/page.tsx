@@ -56,8 +56,8 @@ export default function RegisterPage() {
 
       // Перенаправляем на главную
       router.push('/')
-    } catch (err: any) {
-      setError(err.message)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка регистрации')
     } finally {
       setLoading(false)
     }

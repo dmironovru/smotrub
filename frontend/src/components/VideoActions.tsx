@@ -44,7 +44,9 @@ export default function VideoActions({ videoId, videoUserId, onDelete }: Props) 
       }
 
       console.log('✅ Video deleted successfully')
-      
+
+      onDelete?.()
+
       // Очищаем весь кэш и делаем жёсткий редирект
       if (typeof window !== 'undefined') {
         // Очищаем localStorage от кэша
@@ -61,9 +63,9 @@ export default function VideoActions({ videoId, videoUserId, onDelete }: Props) 
       // Фолбэк
       router.push('/')
       
-    } catch (err: any) {
+    } catch (err) {
       console.error('❌ Delete error:', err)
-      alert(err.message)
+      alert(err instanceof Error ? err.message : 'Ошибка удаления')
       setLoading(false)
     }
   }
@@ -98,9 +100,9 @@ export default function VideoActions({ videoId, videoUserId, onDelete }: Props) 
       setShowEdit(false)
       alert('Видео обновлено!')
       window.location.reload()
-    } catch (err: any) {
+    } catch (err) {
       console.error(err)
-      alert(err.message)
+      alert(err instanceof Error ? err.message : 'Ошибка')
       setLoading(false)
     }
   }

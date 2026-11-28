@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import LikeButton from './LikeButton'
 import ViewsTracker from './ViewsTracker'
 import SubscribeButton from './SubscribeButton'
+import { useStoredToken, useStoredUser } from '@/lib/authStore'
 
 interface Video {
   id: number
@@ -30,8 +31,11 @@ function formatNumber(num: number): string {
 
 export default function VideoInfo({ video }: Props) {
   const router = useRouter()
+  const token = useStoredToken()
+  const storedUser = useStoredUser()
+  const currentUserId = storedUser?.id ?? null
+
   const [currentViews, setCurrentViews] = useState(video.views)
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
   const [subscribersCount, setSubscribersCount] = useState(0)
   const [savedLater, setSavedLater] = useState(false)
   const tags = video.tags || []
@@ -50,29 +54,24 @@ export default function VideoInfo({ video }: Props) {
   }, [video.user_id])
 
   useEffect(() => {
-    const userStr = localStorage.getItem('user')
-    if (userStr) {
-      try {
-        const user = JSON.parse(userStr)
-        setCurrentUserId(user.id)
-      } catch {
-        setCurrentUserId(null)
+    const load = async () => {
+      if (token) {
+        try {
+          const res = await fetch(`/api/watch-later/check/${video.id}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+          })
+          const data = res.ok ? await res.json() : null
+          setSavedLater(!!data?.saved)
+        } catch {
+          setSavedLater(false)
+        }
       }
-    }
 
-    const token = localStorage.getItem('token')
-    if (token) {
-      fetch(`/api/watch-later/check/${video.id}`, {
-        headers: { 'Authorization': `Bearer ${token}` },
-      })
-        .then(res => (res.ok ? res.json() : null))
-        .then(data => setSavedLater(!!data?.saved))
-        .catch(() => setSavedLater(false))
+      // Получаем реальное количество подписчиков автора
+      await fetchSubscribersCount()
     }
-
-    // Получаем реальное количество подписчиков автора
-    fetchSubscribersCount()
-  }, [video.id, video.user_id, fetchSubscribersCount])
+    void load()
+  }, [video.id, token, fetchSubscribersCount])
 
   const handleProfileClick = () => {
     router.push(`/profile/${video.user_id}`)
@@ -93,7 +92,6 @@ export default function VideoInfo({ video }: Props) {
   }
 
   const toggleWatchLater = async () => {
-    const token = localStorage.getItem('token')
     if (!token) {
       router.push('/login')
       return

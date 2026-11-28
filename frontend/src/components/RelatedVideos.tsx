@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Image from 'next/image'
 import Link from 'next/link'
 
 interface RelatedVideo {
@@ -22,11 +23,16 @@ export default function RelatedVideos({ videoId, tags }: Props) {
 
   useEffect(() => {
     const fetchRelated = async () => {
+      if (tags.length === 0) {
+        setLoading(false)
+        return
+      }
+
       try {
         const tagsParam = tags.join(',')
         const res = await fetch(`/api/recommendations?tags=${encodeURIComponent(tagsParam)}`)
         const data = await res.json()
-        setVideos(Array.isArray(data) ? data.filter((v: any) => v.id !== videoId) : [])
+        setVideos(Array.isArray(data) ? data.filter((v: RelatedVideo) => v.id !== videoId) : [])
       } catch (err) {
         console.error('Error fetching related videos:', err)
         setVideos([])
@@ -35,11 +41,7 @@ export default function RelatedVideos({ videoId, tags }: Props) {
       }
     }
 
-    if (tags.length > 0) {
-      fetchRelated()
-    } else {
-      setLoading(false)
-    }
+    void fetchRelated()
   }, [videoId, tags])
 
   if (loading) {
@@ -75,13 +77,18 @@ export default function RelatedVideos({ videoId, tags }: Props) {
           href={`/video/${video.id}`}
           className="flex gap-3 group"
         >
-          <div className="w-40 h-24 bg-[#F5F5F5] rounded-xl overflow-hidden flex-shrink-0">
-            <img
-              src={video.thumbnail ? `${video.thumbnail}` : '/fallback-thumbnail.jpg'}
+          <div className="relative w-40 h-24 bg-[#F5F5F5] rounded-xl overflow-hidden flex-shrink-0">
+            <Image
+              src={video.thumbnail ? video.thumbnail : '/fallback-thumbnail.svg'}
               alt={video.title || 'Видео'}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              fill
+              unoptimized
+              sizes="160px"
+              className="object-cover group-hover:scale-105 transition-transform duration-300"
               onError={(e) => {
-                e.currentTarget.src = '/fallback-thumbnail.jpg'
+                if (!e.currentTarget.src.endsWith('/fallback-thumbnail.svg')) {
+                  e.currentTarget.src = '/fallback-thumbnail.svg'
+                }
               }}
             />
           </div>

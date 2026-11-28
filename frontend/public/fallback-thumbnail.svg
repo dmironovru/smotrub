@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" role="img" aria-label="Нет обложки">
+  <rect width="320" height="180" fill="#F1F1F1"/>
+  <g fill="none" stroke="#FF6B6B" stroke-opacity="0.35" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="118" y="55" width="84" height="70" rx="12"/>
+    <path d="M146 78l26 12-26 12z" fill="#FF6B6B" fill-opacity="0.35" stroke="none"/>
+  </g>
+</svg>

@@ -1,40 +1,14 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useStoredUser } from '@/lib/authStore'
 
 export default function Header() {
   const router = useRouter()
   const [searchQuery, setSearchQuery] = useState('')
-  const [user, setUser] = useState<{ id: number; username: string } | null>(null)
-
-  const loadUser = () => {
-    const userData = localStorage.getItem('user')
-    if (userData) {
-      try {
-        setUser(JSON.parse(userData))
-      } catch {
-        setUser(null)
-      }
-    } else {
-      setUser(null)
-    }
-  }
-
-  useEffect(() => {
-    loadUser()
-
-    // Слушаем событие изменения авторизации (вход/выход)
-    const handleAuthChange = () => {
-      console.log('📋 Header: auth-state-changed event received!')
-      loadUser()
-    }
-    window.addEventListener('auth-state-changed', handleAuthChange)
-    return () => {
-      window.removeEventListener('auth-state-changed', handleAuthChange)
-    }
-  }, [])
+  const user = useStoredUser()
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault()
@@ -46,7 +20,6 @@ export default function Header() {
   const handleLogout = () => {
     localStorage.removeItem('token')
     localStorage.removeItem('user')
-    setUser(null)
     window.dispatchEvent(new CustomEvent('auth-state-changed'))
     router.push('/')
     window.location.reload()

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import VideoCard from '@/components/VideoCard'
+import { useStoredToken } from '@/lib/authStore'
 
 interface Video {
   id: number
@@ -19,30 +20,32 @@ interface Video {
 }
 
 export default function LikedPage() {
+  const token = useStoredToken()
   const [videos, setVideos] = useState<Video[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) {
-      setLoading(false)
-      return
-    }
-
-    fetch('/api/users/liked', {
-      headers: { 'Authorization': `Bearer ${token}` }
-    })
-      .then(res => res.json())
-      .then(data => {
-        setVideos(Array.isArray(data) ? data : [])
+    const load = async () => {
+      if (!token) {
         setLoading(false)
-      })
-      .catch(err => {
+        return
+      }
+
+      try {
+        const res = await fetch('/api/users/liked', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        })
+        const data = await res.json()
+        setVideos(Array.isArray(data) ? data : [])
+      } catch (err) {
         console.error('Error fetching liked videos:', err)
         setVideos([])
+      } finally {
         setLoading(false)
-      })
-  }, [])
+      }
+    }
+    void load()
+  }, [token])
 
   if (loading) {
     return (

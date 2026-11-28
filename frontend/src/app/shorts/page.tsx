@@ -4,6 +4,7 @@ import { useEffect, useState, useRef, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import ShortsActions from '@/components/ShortsActions'
 import SubscribeButton from '@/components/SubscribeButton'
+import { useStoredUser } from '@/lib/authStore'
 
 interface Video {
   id: number
@@ -27,22 +28,13 @@ export default function ShortsPage() {
   const [loading, setLoading] = useState(true)
   const [currentIndex, setCurrentIndex] = useState(0)
   const [isMuted, setIsMuted] = useState(true)
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
+  const storedUser = useStoredUser()
+  const currentUserId = storedUser?.id ?? null
   const containerRef = useRef<HTMLDivElement>(null)
   const videoRefs = useRef<(HTMLVideoElement | null)[]>([])
   const [subscribersCount, setSubscribersCount] = useState(0)
 
   useEffect(() => {
-    const userStr = localStorage.getItem('user')
-    if (userStr) {
-      try {
-        const user = JSON.parse(userStr)
-        setCurrentUserId(user.id)
-      } catch {
-        setCurrentUserId(null)
-      }
-    }
-
     fetch('/api/videos/shorts')
       .then(res => res.json())
       .then(data => {
@@ -170,8 +162,6 @@ export default function ShortsPage() {
     )
   }
 
-  const currentShort = shorts[currentIndex]
-
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1A1A1A]">
       <main className="fixed top-16 left-0 right-0 bottom-0 overflow-hidden">
@@ -281,7 +271,6 @@ export default function ShortsPage() {
                   <ShortsActions
                     videoId={short.id}
                     initialLikes={short.likes}
-                    initialDislikes={short.dislikes}
                   />
                 </div>
               </div>

@@ -1,8 +1,10 @@
 'use client'
 
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import SubscribeButton from './SubscribeButton'
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useStoredUser } from '@/lib/authStore'
 
 interface Video {
   id: number
@@ -27,23 +29,11 @@ interface Props {
 export default function ShortCard({ video, showSubscribe = false }: Props) {
   const router = useRouter()
   const tags = video.tags || []
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
+  const storedUser = useStoredUser()
+  const currentUserId = storedUser?.id ?? null
   const [subscribersCount, setSubscribersCount] = useState(0)
 
-  useEffect(() => {
-    const userStr = localStorage.getItem('user')
-    if (userStr) {
-      try {
-        const user = JSON.parse(userStr)
-        setCurrentUserId(user.id)
-      } catch {
-        setCurrentUserId(null)
-      }
-    }
-    fetchSubscribers()
-  }, [video.user_id])
-
-  const fetchSubscribers = async () => {
+  const fetchSubscribers = useCallback(async () => {
     try {
       const res = await fetch(`/api/users/${video.user_id}`)
       if (res.ok) {
@@ -53,7 +43,14 @@ export default function ShortCard({ video, showSubscribe = false }: Props) {
     } catch (err) {
       console.error('Error fetching subscribers:', err)
     }
-  }
+  }, [video.user_id])
+
+  useEffect(() => {
+    const load = async () => {
+      await fetchSubscribers()
+    }
+    void load()
+  }, [fetchSubscribers])
 
   const handleClick = () => {
     router.push(`/video/${video.id}`)
@@ -86,10 +83,13 @@ export default function ShortCard({ video, showSubscribe = false }: Props) {
       }}
     >
       {hasThumbnail ? (
-        <img
-          src={`${video.thumbnail}`}
+        <Image
+          src={video.thumbnail}
           alt={video.title}
-          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          fill
+          unoptimized
+          sizes="180px"
+          className="object-cover group-hover:scale-105 transition-transform duration-300"
           style={{ backgroundColor: '#333' }}
         />
       ) : (

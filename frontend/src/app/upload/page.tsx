@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { useStoredToken } from '@/lib/authStore'
 
 export default function UploadPage() {
   const router = useRouter()
+  const token = useStoredToken()
+  const isAuthorized = !!token
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -15,17 +18,13 @@ export default function UploadPage() {
     is_short: false,
   })
   const [videoFile, setVideoFile] = useState<File | null>(null)
-  const [isAuthorized, setIsAuthorized] = useState(false)
 
   // Проверяем авторизацию при загрузке страницы
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    if (!token) {
+    if (!localStorage.getItem('token')) {
       // Если нет токена — редирект на логин
       router.push('/login?redirect=/upload')
-      return
     }
-    setIsAuthorized(true)
   }, [router])
 
   // Если не авторизован — показываем загрузку
@@ -59,8 +58,6 @@ export default function UploadPage() {
     uploadData.append('tags', formData.tags)
     uploadData.append('is_short', formData.is_short.toString())
 
-    const token = localStorage.getItem('token')
-
     try {
       console.log('📤 Starting upload...', videoFile.name)
       
@@ -82,6 +79,7 @@ export default function UploadPage() {
         if (response.status === 401) {
           localStorage.removeItem('token')
           localStorage.removeItem('user')
+          window.dispatchEvent(new CustomEvent('auth-state-changed'))
           router.push('/login?redirect=/upload')
           return
         }
@@ -97,9 +95,9 @@ export default function UploadPage() {
         router.push('/')
       }, 2000)
       
-    } catch (err: any) {
+    } catch (err) {
       console.error('❌ Upload error:', err)
-      setError(err.message || 'Не удалось загрузить видео')
+      setError(err instanceof Error ? err.message : 'Не удалось загрузить видео')
     } finally {
       setLoading(false)
     }

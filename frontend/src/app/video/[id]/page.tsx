@@ -7,6 +7,7 @@ import VideoInfo from '@/components/VideoInfo'
 import CommentsList from '@/components/CommentsList'
 import RelatedVideos from '@/components/RelatedVideos'
 import VideoActionsMenu from '@/components/VideoActionsMenu'
+import { useStoredUser } from '@/lib/authStore'
 
 interface Video {
   id: number
@@ -29,23 +30,13 @@ export default function VideoPage() {
   const params = useParams()
   const router = useRouter()
   const videoId = params.id as string
+  const storedUser = useStoredUser()
+  const currentUserId = storedUser?.id ?? null
 
   const [video, setVideo] = useState<Video | null>(null)
   const [loading, setLoading] = useState(true)
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    const userStr = localStorage.getItem('user')
-    if (token && userStr) {
-      try {
-        const user = JSON.parse(userStr)
-        setCurrentUserId(user.id)
-      } catch {
-        setCurrentUserId(null)
-      }
-    }
-
     fetch(`/api/videos/${videoId}`)
       .then(res => res.json())
       .then(data => {

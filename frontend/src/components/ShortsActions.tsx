@@ -2,36 +2,33 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { useStoredToken } from '@/lib/authStore'
 
 interface Props {
   videoId: number
   initialLikes: number
-  initialDislikes: number
 }
 
-export default function ShortsActions({ videoId, initialLikes, initialDislikes }: Props) {
+export default function ShortsActions({ videoId, initialLikes }: Props) {
   const router = useRouter()
+  const token = useStoredToken()
   const [likes, setLikes] = useState(initialLikes)
   const [userLike, setUserLike] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [token, setToken] = useState<string | null>(null)
 
   useEffect(() => {
-    const t = localStorage.getItem('token')
-    setToken(t)
-    
-    if (t) {
-      fetch(`/api/videos/${videoId}/likes`, {
-        headers: { 'Authorization': `Bearer ${t}` }
+    if (!token) return
+
+    fetch(`/api/videos/${videoId}/likes`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    })
+      .then(res => res.json())
+      .then(data => {
+        setLikes(data.likes)
+        setUserLike(data.user_like)
       })
-        .then(res => res.json())
-        .then(data => {
-          setLikes(data.likes)
-          setUserLike(data.user_like)
-        })
-        .catch(err => console.error(err))
-    }
-  }, [videoId])
+      .catch(err => console.error(err))
+  }, [videoId, token])
 
   const handleLike = async () => {
     if (!token) {
@@ -61,9 +58,9 @@ export default function ShortsActions({ videoId, initialLikes, initialDislikes }
 
       setLikes(data.likes)
       setUserLike(data.user_like)
-    } catch (err: any) {
+    } catch (err) {
       console.error(err)
-      alert(err.message)
+      alert(err instanceof Error ? err.message : 'Ошибка при сохранении лайка')
     } finally {
       setLoading(false)
     }

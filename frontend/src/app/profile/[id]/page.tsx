@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import VideoCard from '@/components/VideoCard'
 import SubscribeButton from '@/components/SubscribeButton'
+import { useStoredUser } from '@/lib/authStore'
 
 interface UserProfile {
   id: number
@@ -34,23 +35,15 @@ interface Video {
 export default function ProfilePage() {
   const params = useParams()
   const userId = params.id as string
+  const storedUser = useStoredUser()
+  const currentUserId = storedUser?.id ?? null
 
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [videos, setVideos] = useState<Video[]>([])
   const [loading, setLoading] = useState(true)
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
   const [activeTab, setActiveTab] = useState<'videos' | 'shorts'>('videos')
 
   useEffect(() => {
-    const userStr = localStorage.getItem('user')
-    if (userStr) {
-      try {
-        setCurrentUserId(JSON.parse(userStr).id)
-      } catch {
-        setCurrentUserId(null)
-      }
-    }
-
     const fetchProfile = async () => {
       try {
         const [profileRes, videosRes] = await Promise.all([

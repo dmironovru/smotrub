@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useStoredToken, useStoredUser } from '@/lib/authStore'
 
 interface Comment {
   id: number
@@ -15,28 +16,36 @@ interface CommentsListProps {
 }
 
 export default function CommentsList({ videoId }: CommentsListProps) {
+  const token = useStoredToken()
+  const storedUser = useStoredUser()
+  const isAuthenticated = !!token
+  const currentUserId = storedUser?.id ?? null
+
   const [comments, setComments] = useState<Comment[]>([])
   const [newComment, setNewComment] = useState('')
   const [loading, setLoading] = useState(true)
-  const [isAuthenticated, setIsAuthenticated] = useState(false)
-  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
   const [openMenuId, setOpenMenuId] = useState<number | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const token = localStorage.getItem('token')
-    const userStr = localStorage.getItem('user')
-    setIsAuthenticated(!!token)
-    if (userStr) {
-      try {
-        const user = JSON.parse(userStr)
-        setCurrentUserId(user.id)
-      } catch {
-        setCurrentUserId(null)
-      }
+  const fetchComments = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/videos/${videoId}/comments`)
+      const data = await res.json()
+      setComments(Array.isArray(data) ? data : [])
+    } catch (err) {
+      console.error('Error fetching comments:', err)
+      setComments([])
+    } finally {
+      setLoading(false)
     }
-    fetchComments()
   }, [videoId])
+
+  useEffect(() => {
+    const load = async () => {
+      await fetchComments()
+    }
+    void load()
+  }, [fetchComments])
 
   // Закрываем меню при клике вне
   useEffect(() => {
@@ -49,24 +58,10 @@ export default function CommentsList({ videoId }: CommentsListProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
-  const fetchComments = async () => {
-    try {
-      const res = await fetch(`/api/videos/${videoId}/comments`)
-      const data = await res.json()
-      setComments(Array.isArray(data) ? data : [])
-    } catch (err) {
-      console.error('Error fetching comments:', err)
-      setComments([])
-    } finally {
-      setLoading(false)
-    }
-  }
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!newComment.trim()) return
 
-    const token = localStorage.getItem('token')
     if (!token) {
       alert('Требуется авторизация')
       return
@@ -107,7 +102,6 @@ export default function CommentsList({ videoId }: CommentsListProps) {
   }
 
   const handleDeleteComment = async (commentId: number) => {
-    const token = localStorage.getItem('token')
     if (!token) {
       alert('Требуется авторизация')
       return
@@ -191,11 +185,11 @@ export default function CommentsList({ videoId }: CommentsListProps) {
         <div className="space-y-4">
           {comments.map((comment, index) => {
             const isOwner = currentUserId === comment.user_id
-            const uniqueKey = comment.id ? `comment-${comment.id}` : `comment-${index}-${Date.now()}`
-            
+            const uniqueKey = comment.id ? `comment-${comment.id}` : `comment-${index}`
+
             return (
-              <div 
-                key={uniqueKey} 
+              <div
+                key={uniqueKey}
                 className="flex gap-3 p-3 bg-white rounded-xl border border-[#E0E0E0] relative group"
               >
                 <div className="w-10 h-10 bg-gradient-to-br from-[#FF6B6B] to-[#FF5252] rounded-full flex-shrink-0 flex items-center justify-center text-white font-bold">

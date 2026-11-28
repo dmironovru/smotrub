@@ -29,20 +29,23 @@ function SearchPageContent() {
   const [searched, setSearched] = useState(false)
 
   useEffect(() => {
-    if (query) {
+    const load = async () => {
+      if (!query) return
+
       setLoading(true)
       setSearched(true)
-      fetch(`/api/search?q=${encodeURIComponent(query)}`)
-        .then(res => res.json())
-        .then(data => {
-          setResults(data)
-          setLoading(false)
-        })
-        .catch(err => {
-          console.error(err)
-          setLoading(false)
-        })
+
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`)
+        const data = await res.json()
+        setResults(data)
+      } catch (err) {
+        console.error(err)
+      } finally {
+        setLoading(false)
+      }
     }
+    void load()
   }, [query])
 
   return (
@@ -51,7 +54,7 @@ function SearchPageContent() {
         {query && (
           <div className="mb-6">
             <p className="text-gray-600">
-              Результаты поиска по запросу: <span className="font-semibold text-[#1A1A1A]">"{query}"</span>
+              Результаты поиска по запросу: <span className="font-semibold text-[#1A1A1A]">&ldquo;{query}&rdquo;</span>
             </p>
             <p className="text-sm text-gray-500 mt-1">
               Найдено: {results.length} видео

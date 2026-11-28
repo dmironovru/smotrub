@@ -1,9 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { getMe, getToken, removeToken, User, isAuthenticated } from '@/lib/api';
+import { useRouter } from 'next/navigation';
+import { getMe, removeToken, User, isAuthenticated } from '@/lib/api';
 
 export function useAuth() {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -16,20 +18,20 @@ export function useAuth() {
       try {
         const userData = await getMe();
         setUser(userData);
-      } catch (error) {
+      } catch {
         removeToken();
         setUser(null);
       } finally {
         setLoading(false);
       }
     };
-    fetchUser();
+    void fetchUser();
   }, []);
 
   const logout = () => {
     removeToken();
     setUser(null);
-    window.location.href = '/';
+    router.push('/');
   };
 
   return { user, loading, logout, isAuthenticated: !!user };

@@ -22,7 +22,6 @@ interface Video {
 
 export default function HomePage() {
   const [videos, setVideos] = useState<Video[]>([])
-  const [shorts, setShorts] = useState<Video[]>([])
   const [displayShorts, setDisplayShorts] = useState<Video[]>([])
   const [loading, setLoading] = useState(true)
 
@@ -33,8 +32,7 @@ export default function HomePage() {
     ])
       .then(([videosData, shortsData]) => {
         setVideos(Array.isArray(videosData) ? videosData : [])
-        setShorts(Array.isArray(shortsData) ? shortsData : [])
-        
+
         // Перемешиваем и берём максимум 5 случайных Shorts
         const shuffled = [...shortsData].sort(() => Math.random() - 0.5)
         setDisplayShorts(shuffled.slice(0, 5))
@@ -44,7 +42,6 @@ export default function HomePage() {
       .catch((err) => {
         console.error(err)
         setVideos([])
-        setShorts([])
         setDisplayShorts([])
         setLoading(false)
       })

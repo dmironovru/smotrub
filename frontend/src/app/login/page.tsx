@@ -45,8 +45,8 @@ function LoginPageContent() {
 
       // Перенаправляем
       router.push(redirect)
-    } catch (err: any) {
-      setError(err.message)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ошибка входа')
     } finally {
       setLoading(false)
     }

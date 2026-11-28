@@ -2,7 +2,8 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { useStoredToken, useStoredUser } from '@/lib/authStore'
 
 interface SidebarProps {
   isOpen: boolean
@@ -17,84 +18,67 @@ interface Subscription {
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
   const pathname = usePathname()
+  const token = useStoredToken()
+  const user = useStoredUser()
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([])
   const [loading, setLoading] = useState(true)
 
-  const fetchSubscriptions = async () => {
-    console.log('📋 Sidebar: fetchSubscriptions STARTED')
-    const token = localStorage.getItem('token')
-    const userStr = localStorage.getItem('user')
-    
-    console.log('📋 Sidebar: token exists?', !!token)
-    console.log('📋 Sidebar: userStr exists?', !!userStr)
-    
-    if (!token || !userStr) {
-      console.log('📋 Sidebar: No token or user')
+  const fetchSubscriptions = useCallback(async () => {
+    if (!token || !user) {
       setSubscriptions([])
       setLoading(false)
       return
     }
 
     try {
-      const user = JSON.parse(userStr)
-      const userId = user.id
-      console.log('📋 Sidebar: userId =', userId)
-
-      const subsRes = await fetch(`/api/users/${userId}/subscriptions`, {
+      const subsRes = await fetch(`/api/users/${user.id}/subscriptions`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
 
-      console.log('📋 Sidebar: API status =', subsRes.status)
-
       if (subsRes.ok) {
         const data = await subsRes.json()
-        console.log('📋 Sidebar: subscriptions loaded:', data)
         setSubscriptions(Array.isArray(data) ? data : [])
       } else {
-        console.warn('📋 Sidebar: API error', subsRes.status)
+        console.warn('Sidebar: API error', subsRes.status)
         setSubscriptions([])
       }
     } catch (err) {
-      console.error('📋 Sidebar: error', err)
+      console.error('Sidebar: error', err)
       setSubscriptions([])
     } finally {
       setLoading(false)
     }
-  }
+  }, [token, user])
 
-  // При монтировании
+  // При монтировании и при смене авторизации
   useEffect(() => {
-    console.log('📋 Sidebar: initial useEffect')
-    fetchSubscriptions()
-  }, [])
+    const load = async () => {
+      await fetchSubscriptions()
+    }
+    void load()
+  }, [fetchSubscriptions])
 
   // Слушаем событие изменения авторизации (вход/выход)
   useEffect(() => {
-    console.log('📋 Sidebar: setting up auth-state-changed listener')
     const handleAuthChange = () => {
-      console.log('📋 Sidebar: auth-state-changed event received!')
-      fetchSubscriptions()
+      void fetchSubscriptions()
     }
     window.addEventListener('auth-state-changed', handleAuthChange)
     return () => {
-      console.log('📋 Sidebar: removing auth-state-changed listener')
       window.removeEventListener('auth-state-changed', handleAuthChange)
     }
-  }, [])
+  }, [fetchSubscriptions])
 
   // Слушаем событие обновления подписок (после подписки/отписки)
   useEffect(() => {
-    console.log('📋 Sidebar: setting up subscription-updated listener')
     const handleSubscriptionUpdate = () => {
-      console.log('📋 Sidebar: subscription-updated event received!')
-      fetchSubscriptions()
+      void fetchSubscriptions()
     }
     window.addEventListener('subscription-updated', handleSubscriptionUpdate)
     return () => {
-      console.log('📋 Sidebar: removing subscription-updated listener')
       window.removeEventListener('subscription-updated', handleSubscriptionUpdate)
     }
-  }, [])
+  }, [fetchSubscriptions])
 
   const menuItems = [
     { icon: '🏠', label: 'Главная', href: '/' },

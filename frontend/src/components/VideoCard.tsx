@@ -1,6 +1,6 @@
 'use client'
 
-import Link from 'next/link'
+import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import VideoMenu from './VideoMenu'
 
@@ -53,10 +53,13 @@ export default function VideoCard({ video, onDelete }: VideoCardProps) {
           }`}
         >
           {video.thumbnail ? (
-            <img
-              src={`${video.thumbnail}`}
+            <Image
+              src={video.thumbnail}
               alt={video.title}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              fill
+              unoptimized
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+              className="object-cover group-hover:scale-105 transition-transform duration-300"
             />
           ) : (
             <div className="w-full h-full bg-gradient-to-br from-[#FF6B6B]/20 to-[#FF5252]/20 flex items-center justify-center">

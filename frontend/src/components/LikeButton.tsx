@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { useStoredToken } from '@/lib/authStore'
 
 interface Props {
   videoId: number
@@ -12,33 +13,29 @@ interface Props {
 
 export default function LikeButton({ videoId, initialLikes, initialDislikes, initialUserLike }: Props) {
   const router = useRouter()
+  const token = useStoredToken()
+  const isAuthorized = !!token
   const [likes, setLikes] = useState(initialLikes)
   const [dislikes, setDislikes] = useState(initialDislikes)
   const [userLike, setUserLike] = useState(initialUserLike)
   const [loading, setLoading] = useState(false)
-  const [isAuthorized, setIsAuthorized] = useState(false)
 
   useEffect(() => {
-    const token = localStorage.getItem('token')
-    setIsAuthorized(!!token)
-    
-    if (token) {
-      fetch(`/api/videos/${videoId}/likes`, {
-        headers: { 'Authorization': `Bearer ${token}` }
+    if (!token) return
+
+    fetch(`/api/videos/${videoId}/likes`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    })
+      .then(res => res.json())
+      .then(data => {
+        setLikes(data.likes)
+        setDislikes(data.dislikes)
+        setUserLike(data.user_like)
       })
-        .then(res => res.json())
-        .then(data => {
-          setLikes(data.likes)
-          setDislikes(data.dislikes)
-          setUserLike(data.user_like)
-        })
-        .catch(err => console.error(err))
-    }
-  }, [videoId])
+      .catch(err => console.error(err))
+  }, [videoId, token])
 
   const handleLike = async (type: number) => {
-    const token = localStorage.getItem('token')
-    
     // Блокируем если нет токена
     if (!token) {
       alert('Войдите чтобы ставить лайки!')
@@ -74,9 +71,9 @@ export default function LikeButton({ videoId, initialLikes, initialDislikes, ini
       setLikes(data.likes)
       setDislikes(data.dislikes)
       setUserLike(data.user_like)
-    } catch (err: any) {
+    } catch (err) {
       console.error(err)
-      alert(err.message || 'Ошибка при сохранении лайка')
+      alert(err instanceof Error ? err.message : 'Ошибка при сохранении лайка')
     } finally {
       setLoading(false)
     }
