@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+storage/
+*_test.go
+*.test
+*.out
+main
+main.exe

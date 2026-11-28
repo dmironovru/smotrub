@@ -492,32 +492,35 @@ func storagePath(publicPath string) (string, error) {
 	if !strings.HasPrefix(publicPath, "/videos/") && !strings.HasPrefix(publicPath, "/thumbnails/") {
 		return "", fmt.Errorf("unexpected storage path")
 	}
-	name := filepath.Base(publicPath)
-	if name == "." || name == ".." || strings.Contains(name, string(filepath.Separator)) {
+	if strings.ContainsAny(publicPath, "\\\x00") {
 		return "", fmt.Errorf("unsafe storage path")
 	}
-	return filepath.Join(storageRoot, strings.TrimPrefix(publicPath, "/")), nil
+	rel := strings.TrimPrefix(publicPath, "/")
+	for _, part := range strings.Split(rel, "/") {
+		if part == "" || part == "." || part == ".." {
+			return "", fmt.Errorf("unsafe storage path")
+		}
+	}
+	clean := filepath.Clean(rel)
+	if clean == "." || strings.HasPrefix(clean, "..") {
+		return "", fmt.Errorf("unsafe storage path")
+	}
+	return filepath.Join(storageRoot, clean), nil
 }
 
 // getVideoDuration возвращает реальную длительность видео в секундах
 func getVideoDuration(filePath string) (int, error) {
-	log.Printf("getVideoDuration: checking file: %s", filePath)
-
-	if _, err := os.Stat(filePath); os.IsNotExist(err) {
-		log.Printf("File does not exist: %s", filePath)
+	if _, err := os.Stat(filePath); err != nil {
 		return 60, err
 	}
 
 	cmd := exec.Command("ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", filePath)
 	output, err := cmd.Output()
 	if err != nil {
-		log.Printf("ffprobe error: %v", err)
 		return 60, err
 	}
 	durationStr := strings.TrimSpace(string(output))
-	log.Printf("ffprobe duration raw: '%s'", durationStr)
 	if durationStr == "" {
-		log.Printf("ffprobe returned empty duration, using default 60")
 		return 60, nil
 	}
 	durationFloat, err := strconv.ParseFloat(durationStr, 64)
@@ -797,7 +800,6 @@ func queryVideos(query string, args ...interface{}) ([]Video, error) {
 
 func getUserProfile(c *gin.Context) {
 	userID := c.Param("id")
-	log.Printf("getUserProfile: userID=%s", userID)
 
 	var profile UserProfile
 
@@ -816,9 +818,6 @@ func getUserProfile(c *gin.Context) {
 	db.QueryRow(`SELECT COUNT(*) FROM subscriptions WHERE subscribed_to = $1`, userID).Scan(&profile.Subscribers)
 	db.QueryRow(`SELECT COALESCE(SUM(views), 0) FROM videos WHERE user_id = $1`, userID).Scan(&profile.TotalViews)
 	db.QueryRow(`SELECT COUNT(*) FROM videos WHERE user_id = $1`, userID).Scan(&profile.TotalVideos)
-
-	log.Printf("Profile: id=%d, username=%s, videos=%d, views=%d, subs=%d",
-		profile.ID, profile.Username, profile.TotalVideos, profile.TotalViews, profile.Subscribers)
 
 	// Публичный профиль не должен раскрывать email.
 	c.JSON(http.StatusOK, gin.H{
@@ -902,12 +901,9 @@ func likeVideo(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
-		log.Printf("Bind error: %v", err)
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверные данные"})
 		return
 	}
-
-	log.Printf("Like request: user_id=%d, video_id=%d, like_type=%d", userID, input.VideoID, input.LikeType)
 
 	if input.VideoID <= 0 {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Неверный video_id"})
@@ -922,7 +918,6 @@ func likeVideo(c *gin.Context) {
 		return
 	}
 	if exists == 0 {
-		log.Printf("Video %d not found", input.VideoID)
 		c.JSON(http.StatusNotFound, gin.H{"error": "Видео не найдено"})
 		return
 	}
@@ -1179,8 +1174,6 @@ func checkSubscription(c *gin.Context) {
 	userID := c.GetInt("user_id")
 	authorID := c.Param("id")
 
-	log.Printf("checkSubscription: userID=%d, authorID=%s", userID, authorID)
-
 	var subscribed bool
 	err := db.QueryRow("SELECT COUNT(*) > 0 FROM subscriptions WHERE subscriber_id = $1 AND subscribed_to = $2", userID, authorID).Scan(&subscribed)
 	if err != nil {
@@ -1189,7 +1182,6 @@ func checkSubscription(c *gin.Context) {
 		return
 	}
 
-	log.Printf("checkSubscription result: subscribed=%v", subscribed)
 	c.JSON(http.StatusOK, gin.H{"subscribed": subscribed})
 }
 
