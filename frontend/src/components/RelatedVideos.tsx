@@ -24,7 +24,7 @@ export default function RelatedVideos({ videoId, tags }: Props) {
     const fetchRelated = async () => {
       try {
         const tagsParam = tags.join(',')
-        const res = await fetch(`http://localhost:8080/api/recommendations?tags=${encodeURIComponent(tagsParam)}`)
+        const res = await fetch(`/api/recommendations?tags=${encodeURIComponent(tagsParam)}`)
         const data = await res.json()
         setVideos(Array.isArray(data) ? data.filter((v: any) => v.id !== videoId) : [])
       } catch (err) {
@@ -77,7 +77,7 @@ export default function RelatedVideos({ videoId, tags }: Props) {
         >
           <div className="w-40 h-24 bg-[#F5F5F5] rounded-xl overflow-hidden flex-shrink-0">
             <img
-              src={video.thumbnail ? `http://localhost:8080${video.thumbnail}` : '/fallback-thumbnail.jpg'}
+              src={video.thumbnail ? `${video.thumbnail}` : '/fallback-thumbnail.jpg'}
               alt={video.title || 'Видео'}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
               onError={(e) => {

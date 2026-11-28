@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import VideoCard from '@/components/VideoCard'
 
@@ -20,7 +20,7 @@ interface Video {
   tags: string[]
 }
 
-export default function SearchPage() {
+function SearchPageContent() {
   const searchParams = useSearchParams()
   const query = searchParams.get('q') || ''
   
@@ -32,7 +32,7 @@ export default function SearchPage() {
     if (query) {
       setLoading(true)
       setSearched(true)
-      fetch(`http://localhost:8080/api/search?q=${encodeURIComponent(query)}`)
+      fetch(`/api/search?q=${encodeURIComponent(query)}`)
         .then(res => res.json())
         .then(data => {
           setResults(data)
@@ -80,5 +80,13 @@ export default function SearchPage() {
         )}
       </main>
     </div>
+  )
+}
+
+export default function SearchPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#FAFAFA]" />}>
+      <SearchPageContent />
+    </Suspense>
   )
 }

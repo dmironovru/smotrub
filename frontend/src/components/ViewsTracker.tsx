@@ -19,7 +19,7 @@ export default function ViewsTracker({ videoId, onViewsUpdate }: Props) {
     // Увеличиваем счётчик через 30 секунд (если пользователь досмотрел)
     const timer = setTimeout(async () => {
       try {
-        const res = await fetch(`http://localhost:8080/api/videos/${videoId}/view`, {
+        const res = await fetch(`/api/videos/${videoId}/view`, {
           method: 'POST',
         })
         

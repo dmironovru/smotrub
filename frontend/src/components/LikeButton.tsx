@@ -23,7 +23,7 @@ export default function LikeButton({ videoId, initialLikes, initialDislikes, ini
     setIsAuthorized(!!token)
     
     if (token) {
-      fetch(`http://localhost:8080/api/videos/${videoId}/likes`, {
+      fetch(`/api/videos/${videoId}/likes`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
         .then(res => res.json())
@@ -52,7 +52,7 @@ export default function LikeButton({ videoId, initialLikes, initialDislikes, ini
       // Toggle: если тот же тип - убираем, иначе ставим новый
       const newType = userLike === type ? 0 : type
       
-      const res = await fetch('http://localhost:8080/api/like', {
+      const res = await fetch('/api/like', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -33,12 +33,13 @@ export default function VideoInfo({ video }: Props) {
   const [currentViews, setCurrentViews] = useState(video.views)
   const [currentUserId, setCurrentUserId] = useState<number | null>(null)
   const [subscribersCount, setSubscribersCount] = useState(0)
+  const [savedLater, setSavedLater] = useState(false)
   const tags = video.tags || []
 
   // Функция для получения количества подписчиков
   const fetchSubscribersCount = useCallback(async () => {
     try {
-      const res = await fetch(`http://localhost:8080/api/users/${video.user_id}`)
+      const res = await fetch(`/api/users/${video.user_id}`)
       if (res.ok) {
         const data = await res.json()
         setSubscribersCount(data.subscribers || 0)
@@ -59,9 +60,19 @@ export default function VideoInfo({ video }: Props) {
       }
     }
 
+    const token = localStorage.getItem('token')
+    if (token) {
+      fetch(`/api/watch-later/check/${video.id}`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      })
+        .then(res => (res.ok ? res.json() : null))
+        .then(data => setSavedLater(!!data?.saved))
+        .catch(() => setSavedLater(false))
+    }
+
     // Получаем реальное количество подписчиков автора
     fetchSubscribersCount()
-  }, [video.user_id, fetchSubscribersCount])
+  }, [video.id, video.user_id, fetchSubscribersCount])
 
   const handleProfileClick = () => {
     router.push(`/profile/${video.user_id}`)
@@ -79,6 +90,30 @@ export default function VideoInfo({ video }: Props) {
   // Обновляем количество подписчиков после подписки/отписки
   const handleSubscriptionChange = () => {
     fetchSubscribersCount()
+  }
+
+  const toggleWatchLater = async () => {
+    const token = localStorage.getItem('token')
+    if (!token) {
+      router.push('/login')
+      return
+    }
+
+    try {
+      const res = await fetch(savedLater ? `/api/watch-later/${video.id}` : '/api/watch-later', {
+        method: savedLater ? 'DELETE' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`,
+        },
+        body: savedLater ? undefined : JSON.stringify({ video_id: video.id }),
+      })
+      if (res.ok) {
+        setSavedLater(!savedLater)
+      }
+    } catch (err) {
+      console.error('Error updating watch later:', err)
+    }
   }
 
   return (
@@ -104,7 +139,6 @@ export default function VideoInfo({ video }: Props) {
             authorId={video.user_id}
             currentUserId={currentUserId}
             initialSubscribed={false}
-            initialSubscribersCount={subscribersCount}
             onSubscriptionChange={handleSubscriptionChange}
           />
         </div>
@@ -117,6 +151,13 @@ export default function VideoInfo({ video }: Props) {
             initialUserLike={0}
           />
           
+          <button
+            onClick={toggleWatchLater}
+            className="px-3 py-2 rounded-full text-sm font-medium bg-[#F5F5F5] text-[#1A1A1A] border border-[#E0E0E0] hover:bg-[#E0E0E0] transition-colors"
+          >
+            {savedLater ? '✓ В списке' : '⏰ Смотреть позже'}
+          </button>
+
           <div className="flex items-center gap-2 text-gray-500 text-sm px-4 py-2 bg-[#F5F5F5] rounded-full">
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />

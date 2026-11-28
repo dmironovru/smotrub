@@ -23,14 +23,14 @@ export default function VideoPlayer({ video }: Props) {
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [showControls, setShowControls] = useState(true)
   const [hasIncrementedView, setHasIncrementedView] = useState(false)
-  const controlsTimeoutRef = useRef<NodeJS.Timeout>()
+  const controlsTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined)
 
   // Увеличиваем просмотры при загрузке видео (только один раз)
   useEffect(() => {
     if (!hasIncrementedView && video.id) {
       const incrementViews = async () => {
         try {
-          await fetch(`http://localhost:8080/api/videos/${video.id}/view`, {
+          await fetch(`/api/videos/${video.id}/view`, {
             method: 'POST',
           })
           console.log('✅ Views incremented for video:', video.id)
@@ -155,8 +155,8 @@ export default function VideoPlayer({ video }: Props) {
       {/* Видео */}
       <video
         ref={videoRef}
-        src={`http://localhost:8080${video.file_path}`}
-        poster={`http://localhost:8080${video.thumbnail}`}
+        src={`${video.file_path}`}
+        poster={`${video.thumbnail}`}
         className="w-full aspect-video object-contain bg-black"
         onClick={togglePlay}
         playsInline

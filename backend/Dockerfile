@@ -1,25 +1,29 @@
-FROM golang:1.21-alpine AS builder
+FROM golang:1.22-alpine AS builder
 
 RUN apk --no-cache add git ca-certificates ffmpeg
 
 WORKDIR /app
 
-COPY go.mod ./
+COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
 
-RUN go build -o main .
+RUN CGO_ENABLED=0 go build -o main .
 
-FROM alpine:latest
+FROM alpine:3.20
 
-RUN apk --no-cache add ca-certificates netcat-openbsd ffmpeg
+RUN apk --no-cache add ca-certificates ffmpeg \
+    && addgroup -S app && adduser -S -G app app
 
-WORKDIR /root/
+WORKDIR /app
 
 COPY --from=builder /app/main .
 
-RUN mkdir -p /app/storage/videos /app/storage/thumbnails /app/storage/avatars
+RUN mkdir -p /app/storage/videos /app/storage/thumbnails /app/storage/avatars \
+    && chown -R app:app /app/storage
+
+USER app
 
 EXPOSE 8080
 

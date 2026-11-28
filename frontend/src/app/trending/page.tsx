@@ -23,7 +23,7 @@ export default function TrendingPage() {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    fetch('http://localhost:8080/api/trending')
+    fetch('/api/trending')
       .then(res => res.json())
       .then(data => {
         setVideos(Array.isArray(data) ? data : [])

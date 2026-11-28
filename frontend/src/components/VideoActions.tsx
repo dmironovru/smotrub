@@ -32,7 +32,7 @@ export default function VideoActions({ videoId, videoUserId, onDelete }: Props) 
     setLoading(true)
 
     try {
-      const res = await fetch(`http://localhost:8080/api/videos/${videoId}`, {
+      const res = await fetch(`/api/videos/${videoId}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` },
       })
@@ -80,7 +80,7 @@ export default function VideoActions({ videoId, videoUserId, onDelete }: Props) 
     setLoading(true)
 
     try {
-      const res = await fetch(`http://localhost:8080/api/videos/${videoId}`, {
+      const res = await fetch(`/api/videos/${videoId}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

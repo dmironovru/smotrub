@@ -27,7 +27,7 @@ export default function SubscribeButton({
       if (!token || !authorId) return
 
       try {
-        const res = await fetch(`http://localhost:8080/api/users/${authorId}/check-subscription`, {
+        const res = await fetch(`/api/users/${authorId}/check-subscription`, {
           headers: { 'Authorization': `Bearer ${token}` }
         })
 
@@ -56,7 +56,7 @@ export default function SubscribeButton({
     try {
       console.log('🔔 SubscribeButton: toggling subscription for author:', authorId)
 
-      const res = await fetch('http://localhost:8080/api/subscribe', {
+      const res = await fetch('/api/subscribe', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

@@ -45,7 +45,7 @@ export default function ShortCard({ video, showSubscribe = false }: Props) {
 
   const fetchSubscribers = async () => {
     try {
-      const res = await fetch(`http://localhost:8080/api/users/${video.user_id}`)
+      const res = await fetch(`/api/users/${video.user_id}`)
       if (res.ok) {
         const data = await res.json()
         setSubscribersCount(data.subscribers || 0)
@@ -87,7 +87,7 @@ export default function ShortCard({ video, showSubscribe = false }: Props) {
     >
       {hasThumbnail ? (
         <img
-          src={`http://localhost:8080${video.thumbnail}`}
+          src={`${video.thumbnail}`}
           alt={video.title}
           className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           style={{ backgroundColor: '#333' }}
@@ -119,6 +119,9 @@ export default function ShortCard({ video, showSubscribe = false }: Props) {
               {video.username ? video.username[0].toUpperCase() : '?'}
             </div>
             <span className="text-xs text-white/90 truncate">{video.username || 'Unknown'}</span>
+            {subscribersCount > 0 && (
+              <span className="text-[10px] text-white/60">{subscribersCount}</span>
+            )}
           </div>
 
           <h3 className="text-sm font-semibold text-white line-clamp-2">{video.title || 'Без названия'}</h3>
@@ -130,7 +133,6 @@ export default function ShortCard({ video, showSubscribe = false }: Props) {
                 authorId={video.user_id}
                 currentUserId={currentUserId}
                 initialSubscribed={false}
-                initialSubscribersCount={subscribersCount}
                 onSubscriptionChange={handleSubscriptionChange}
               />
             </div>

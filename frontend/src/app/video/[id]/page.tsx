@@ -46,7 +46,7 @@ export default function VideoPage() {
       }
     }
 
-    fetch(`http://localhost:8080/api/videos/${videoId}`)
+    fetch(`/api/videos/${videoId}`)
       .then(res => res.json())
       .then(data => {
         setVideo(data)

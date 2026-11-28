@@ -2,39 +2,51 @@ services:
   db:
     image: postgres:15-alpine
     container_name: smotrub_db
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: securepassword
-      POSTGRES_DB: smotrub
+      POSTGRES_USER: ${POSTGRES_USER:-smotrub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-smotrub}
     ports:
+      # Только для локальной разработки; уберите для продакшена.
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-      - ./db/init:/docker-entrypoint-initdb.d
+      - ./db/init:/docker-entrypoint-initdb.d:ro
     networks:
       - smotrub_net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d smotrub"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-smotrub} -d ${POSTGRES_DB:-smotrub}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   backend:
     build: ./backend
     container_name: smotrub_backend
+    restart: unless-stopped
+    user: "${UID:-1000}:${GID:-1000}"
     ports:
       - "8080:8080"
     environment:
       DB_HOST: db
       DB_PORT: 5432
-      DB_USER: admin
-      DB_PASSWORD: securepassword
-      DB_NAME: smotrub
+      DB_USER: ${POSTGRES_USER:-smotrub}
+      DB_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DB_NAME: ${POSTGRES_DB:-smotrub}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (min 16 chars)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      GIN_MODE: release
     volumes:
       - ./storage:/app/storage
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8080/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     networks:
       - smotrub_net
 

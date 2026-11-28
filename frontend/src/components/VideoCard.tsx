@@ -54,7 +54,7 @@ export default function VideoCard({ video, onDelete }: VideoCardProps) {
         >
           {video.thumbnail ? (
             <img
-              src={`http://localhost:8080${video.thumbnail}`}
+              src={`${video.thumbnail}`}
               alt={video.title}
               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             />

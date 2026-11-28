@@ -29,7 +29,7 @@ export default function LikedPage() {
       return
     }
 
-    fetch('http://localhost:8080/api/users/liked', {
+    fetch('/api/users/liked', {
       headers: { 'Authorization': `Bearer ${token}` }
     })
       .then(res => res.json())

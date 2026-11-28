@@ -28,8 +28,8 @@ export default function HomePage() {
 
   useEffect(() => {
     Promise.all([
-      fetch('http://localhost:8080/api/videos').then(res => res.json()),
-      fetch('http://localhost:8080/api/videos/shorts').then(res => res.json())
+      fetch('/api/videos').then(res => res.json()),
+      fetch('/api/videos/shorts').then(res => res.json())
     ])
       .then(([videosData, shortsData]) => {
         setVideos(Array.isArray(videosData) ? videosData : [])

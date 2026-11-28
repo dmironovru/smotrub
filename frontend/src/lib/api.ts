@@ -1,4 +1,4 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || '';
 
 export interface User {
   id: number;
@@ -13,16 +13,16 @@ export interface User {
 }
 
 export const setToken = (token: string) => {
-  localStorage.setItem('auth_token', token);
+  localStorage.setItem('token', token);
 };
 
 export const getToken = (): string | null => {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem('auth_token');
+  return localStorage.getItem('token');
 };
 
 export const removeToken = () => {
-  localStorage.removeItem('auth_token');
+  localStorage.removeItem('token');
 };
 
 export async function register(username: string, email: string, password: string) {

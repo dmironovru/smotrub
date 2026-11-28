@@ -34,7 +34,7 @@ export default function VideoActionsMenu({ videoId, isOwner, onDelete }: VideoAc
     }
 
     try {
-      const res = await fetch(`http://localhost:8080/api/videos/${videoId}`, {
+      const res = await fetch(`/api/videos/${videoId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,

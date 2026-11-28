@@ -21,7 +21,7 @@ export default function ShortsActions({ videoId, initialLikes, initialDislikes }
     setToken(t)
     
     if (t) {
-      fetch(`http://localhost:8080/api/videos/${videoId}/likes`, {
+      fetch(`/api/videos/${videoId}/likes`, {
         headers: { 'Authorization': `Bearer ${t}` }
       })
         .then(res => res.json())
@@ -44,7 +44,7 @@ export default function ShortsActions({ videoId, initialLikes, initialDislikes }
     const newType = userLike === 1 ? 0 : 1
     
     try {
-      const res = await fetch('http://localhost:8080/api/like', {
+      const res = await fetch('/api/like', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

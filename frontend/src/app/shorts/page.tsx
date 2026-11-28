@@ -16,6 +16,7 @@ interface Video {
   duration: number
   views: number
   likes: number
+  dislikes: number
   is_short: boolean
   tags: string[]
 }
@@ -42,7 +43,7 @@ export default function ShortsPage() {
       }
     }
 
-    fetch('http://localhost:8080/api/videos/shorts')
+    fetch('/api/videos/shorts')
       .then(res => res.json())
       .then(data => {
         setShorts(Array.isArray(data) ? data : [])
@@ -57,7 +58,7 @@ export default function ShortsPage() {
 
   useEffect(() => {
     if (shorts.length > 0 && shorts[currentIndex]) {
-      fetch(`http://localhost:8080/api/users/${shorts[currentIndex].user_id}`)
+      fetch(`/api/users/${shorts[currentIndex].user_id}`)
         .then(res => res.json())
         .then(data => {
           setSubscribersCount(data.subscribers || 0)
@@ -131,7 +132,7 @@ export default function ShortsPage() {
 
   const handleSubscriptionChange = () => {
     if (shorts[currentIndex]) {
-      fetch(`http://localhost:8080/api/users/${shorts[currentIndex].user_id}`)
+      fetch(`/api/users/${shorts[currentIndex].user_id}`)
         .then(res => res.json())
         .then(data => {
           setSubscribersCount(data.subscribers || 0)
@@ -185,10 +186,9 @@ export default function ShortsPage() {
               className="relative h-full w-full snap-start flex items-center justify-center bg-[#FAFAFA]"
             >
               <video
-                ref={el => videoRefs.current[index] = el}
-                src={`http://localhost:8080${short.file_path}`}
+                ref={el => { videoRefs.current[index] = el }}
+                src={short.file_path}
                 className="h-full w-auto object-contain"
-                loop
                 playsInline
                 muted={isMuted}
                 onClick={() => {
@@ -252,12 +252,16 @@ export default function ShortsPage() {
                     >
                       @{short.username || 'Unknown'}
                     </span>
+                    {index === currentIndex && subscribersCount > 0 && (
+                      <span className="text-xs text-gray-500">
+                        {subscribersCount.toLocaleString('ru-RU')} подписчиков
+                      </span>
+                    )}
                     <div onClick={(e) => e.stopPropagation()}>
                       <SubscribeButton 
                         authorId={short.user_id}
                         currentUserId={currentUserId}
                         initialSubscribed={false}
-                        initialSubscribersCount={index === currentIndex ? subscribersCount : 0}
                         onSubscriptionChange={handleSubscriptionChange}
                       />
                     </div>

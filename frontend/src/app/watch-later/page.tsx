@@ -29,7 +29,7 @@ export default function WatchLaterPage() {
       return
     }
 
-    fetch('http://localhost:8080/api/watch-later', {
+    fetch('/api/watch-later', {
       headers: { 'Authorization': `Bearer ${token}` }
     })
       .then(res => res.json())

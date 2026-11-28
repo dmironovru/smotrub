@@ -51,7 +51,7 @@ export default function CommentsList({ videoId }: CommentsListProps) {
 
   const fetchComments = async () => {
     try {
-      const res = await fetch(`http://localhost:8080/api/videos/${videoId}/comments`)
+      const res = await fetch(`/api/videos/${videoId}/comments`)
       const data = await res.json()
       setComments(Array.isArray(data) ? data : [])
     } catch (err) {
@@ -73,7 +73,7 @@ export default function CommentsList({ videoId }: CommentsListProps) {
     }
 
     try {
-      const res = await fetch('http://localhost:8080/api/comments', {
+      const res = await fetch('/api/comments', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -116,7 +116,7 @@ export default function CommentsList({ videoId }: CommentsListProps) {
     if (!confirm('Удалить этот комментарий?')) return
 
     try {
-      const res = await fetch(`http://localhost:8080/api/comments/${commentId}`, {
+      const res = await fetch(`/api/comments/${commentId}`, {
         method: 'DELETE',
         headers: {
           'Authorization': `Bearer ${token}`,

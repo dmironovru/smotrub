@@ -40,7 +40,7 @@ export default function Sidebar({ isOpen, onClose }: SidebarProps) {
       const userId = user.id
       console.log('📋 Sidebar: userId =', userId)
 
-      const subsRes = await fetch(`http://localhost:8080/api/users/${userId}/subscriptions`, {
+      const subsRes = await fetch(`/api/users/${userId}/subscriptions`, {
         headers: { 'Authorization': `Bearer ${token}` }
       })
 

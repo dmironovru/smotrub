@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'next/navigation'
 import VideoCard from '@/components/VideoCard'
+import SubscribeButton from '@/components/SubscribeButton'
 
 interface UserProfile {
   id: number
@@ -37,15 +38,24 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<UserProfile | null>(null)
   const [videos, setVideos] = useState<Video[]>([])
   const [loading, setLoading] = useState(true)
-  const [subscribed, setSubscribed] = useState(false)
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
   const [activeTab, setActiveTab] = useState<'videos' | 'shorts'>('videos')
 
   useEffect(() => {
+    const userStr = localStorage.getItem('user')
+    if (userStr) {
+      try {
+        setCurrentUserId(JSON.parse(userStr).id)
+      } catch {
+        setCurrentUserId(null)
+      }
+    }
+
     const fetchProfile = async () => {
       try {
         const [profileRes, videosRes] = await Promise.all([
-          fetch(`http://localhost:8080/api/users/${userId}`),
-          fetch(`http://localhost:8080/api/users/${userId}/videos`),
+          fetch(`/api/users/${userId}`),
+          fetch(`/api/users/${userId}/videos`),
         ])
 
         if (!profileRes.ok) {
@@ -73,6 +83,15 @@ export default function ProfilePage() {
 
     fetchProfile()
   }, [userId])
+
+  const refreshProfile = () => {
+    fetch(`/api/users/${userId}`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data) setProfile(data)
+      })
+      .catch(err => console.error('Error refreshing profile:', err))
+  }
 
   const handleVideoDelete = (videoId: number) => {
     setVideos((prev) => prev.filter((v) => v.id !== videoId))
@@ -147,16 +166,13 @@ export default function ProfilePage() {
                 </div>
               </div>
 
-              <button
-                onClick={() => setSubscribed(!subscribed)}
-                className={`mt-4 px-4 py-1.5 rounded-full text-sm font-medium transition-all ${
-                  subscribed
-                    ? 'bg-[#F5F5F5] text-[#1A1A1A] border border-[#E0E0E0] hover:bg-[#E0E0E0]'
-                    : 'bg-[#FF6B6B] text-white hover:bg-[#FF5252]'
-                }`}
-              >
-                {subscribed ? '✓ Вы подписаны' : 'Подписаться'}
-              </button>
+              <div className="mt-4">
+                <SubscribeButton
+                  authorId={profile.id}
+                  currentUserId={currentUserId}
+                  onSubscriptionChange={refreshProfile}
+                />
+              </div>
 
               {profile.description && (
                 <p className="mt-4 text-sm text-[#1A1A1A]">{profile.description}</p>
